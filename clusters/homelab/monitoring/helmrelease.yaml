@@ -25,7 +25,8 @@ spec:
       persistence:
         enabled: false
       service:
-        type: ClusterIP
+        type: NodePort
+        nodePort: 30080
     prometheus:
       prometheusSpec:
         retention: 7d
