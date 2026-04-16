@@ -1,9 +1,10 @@
 apiVersion: apps/v1
-kind: DaemonSet
+kind: Deployment
 metadata:
   name: lan-dns
   namespace: lan-dns
 spec:
+  replicas: 1
   selector:
     matchLabels:
       app: lan-dns
@@ -12,8 +13,6 @@ spec:
       labels:
         app: lan-dns
     spec:
-      hostNetwork: true
-      dnsPolicy: ClusterFirstWithHostNet
       containers:
         - name: coredns
           image: coredns/coredns:1.11.3
@@ -27,10 +26,6 @@ spec:
             - name: dns-tcp
               containerPort: 53
               protocol: TCP
-          securityContext:
-            capabilities:
-              add:
-                - NET_BIND_SERVICE
           volumeMounts:
             - name: config
               mountPath: /etc/coredns/Corefile
