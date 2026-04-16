@@ -7,3 +7,11 @@ resources:
   - helmrelease.yaml
   - blackbox-exporter.yaml
   - probes.yaml
+configMapGenerator:
+  - name: blackbox-exporter-dashboard
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+    files:
+      - blackbox-exporter.json=blackbox-exporter-dashboard.json
