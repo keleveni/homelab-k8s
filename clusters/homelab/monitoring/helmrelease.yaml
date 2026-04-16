@@ -5,10 +5,6 @@ metadata:
   namespace: monitoring
 spec:
   interval: 5m
-  valuesFrom:
-    - kind: ConfigMap
-      name: monitoring-kube-state-metrics-flux
-      valuesKey: values.yaml
   dependsOn:
     - name: ingress-nginx
       namespace: ingress-nginx
