@@ -1,0 +1,24 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "kubernetes": {
+    "fileMatch": ["clusters/.+\\.yaml$"]
+  },
+  "flux": {
+    "fileMatch": ["clusters/.+\\.yaml$"]
+  },
+  "packageRules": [
+    {
+      "description": "Auto-merge patch updates",
+      "matchUpdateTypes": ["patch"],
+      "automerge": true
+    },
+    {
+      "description": "Group monitoring stack updates",
+      "matchPackageNames": ["kube-prometheus-stack"],
+      "groupName": "monitoring"
+    }
+  ]
+}
