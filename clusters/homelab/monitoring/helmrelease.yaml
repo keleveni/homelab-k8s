@@ -26,12 +26,7 @@ spec:
         server:
           root_url: "https://grafana.keleveni.com"
       persistence:
-        enabled: true
-        type: pvc
-        storageClassName: local-path
-        size: 1Gi
-      initChownData:
-        enabled: true
+        enabled: false
       service:
         type: ClusterIP
       ingress:
