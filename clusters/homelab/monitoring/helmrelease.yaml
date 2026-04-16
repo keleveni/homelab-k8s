@@ -5,11 +5,6 @@ metadata:
   namespace: monitoring
 spec:
   interval: 5m
-  # Use --force on upgrade so resources are replaced (PUT) instead of patched.
-  # Works around three-way-merge leaving stale volume types when switching
-  # Grafana storage between emptyDir and PVC.
-  upgrade:
-    force: true
   dependsOn:
     - name: ingress-nginx
       namespace: ingress-nginx
