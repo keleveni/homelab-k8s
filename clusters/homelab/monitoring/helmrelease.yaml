@@ -5,6 +5,10 @@ metadata:
   namespace: monitoring
 spec:
   interval: 5m
+  valuesFrom:
+    - kind: ConfigMap
+      name: monitoring-kube-state-metrics-flux
+      valuesKey: values.yaml
   dependsOn:
     - name: ingress-nginx
       namespace: ingress-nginx
@@ -30,6 +34,16 @@ spec:
           cookie_secure: true
           strict_transport_security: true
           strict_transport_security_max_age_seconds: 86400
+      # Exclude the worker that had kubelet/NotReady issues (edit hostname if nodes change).
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - talos-7pd-pv6
       persistence:
         enabled: true
         type: pvc
@@ -37,6 +51,7 @@ spec:
         accessModes:
           - ReadWriteOnce
         size: 10Gi
+        lookupVolumeName: false
       service:
         type: ClusterIP
       ingress:

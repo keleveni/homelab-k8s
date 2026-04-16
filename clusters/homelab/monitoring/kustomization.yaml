@@ -1,6 +1,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
+namespace: monitoring
 resources:
   - namespace.yaml
   - helmrepository.yaml
   - helmrelease.yaml
+configMapGenerator:
+  - name: monitoring-kube-state-metrics-flux
+    files:
+      - values.yaml=kube-state-metrics-flux-values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
