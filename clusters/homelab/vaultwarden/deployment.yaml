@@ -23,6 +23,11 @@ spec:
               value: "https://vault.keleveni.com"
             - name: SIGNUPS_ALLOWED
               value: "false"
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: vaultwarden-admin
+                  key: admin-token
           volumeMounts:
             - name: data
               mountPath: /data
