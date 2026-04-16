@@ -5,7 +5,6 @@ resources:
   - cilium
   - metallb
   - ingress-nginx
-  - lan-dns
   - cloudflare-ddns
   - monitoring
   - vaultwarden
