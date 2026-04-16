@@ -22,7 +22,7 @@ spec:
             - name: DOMAIN
               value: "https://vault.keleveni.com"
             - name: SIGNUPS_ALLOWED
-              value: "true"
+              value: "false"
           volumeMounts:
             - name: data
               mountPath: /data

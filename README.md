@@ -17,40 +17,46 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 | OS | Talos Linux v1.12.6 |
 | Kubernetes | v1.35.2 |
 | Container Runtime | containerd 2.1.6 |
-| CNI | Flannel v0.27.4 |
-| Proxy | kube-proxy (iptables) |
-| DNS | CoreDNS |
+| CNI | Cilium (kube-proxy replacement) |
+| DNS | kube-system CoreDNS (in-cluster) + `lan-dns` (hostNetwork :53 for LAN `*.keleveni.com`) |
 | Storage | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
 | Load Balancer | MetalLB (L2 mode, 192.168.1.200-210) |
-| Ingress | ingress-nginx |
-| Certificate | cert-manager + Let's Encrypt (Cloudflare DNS-01) |
-| Tunnel | Cloudflare Tunnel (cloudflared x2) |
+| Ingress | ingress-nginx (LoadBalancer → MetalLB) |
+| TLS | Cloudflare Origin certificate (Kubernetes `Secret`; cert-manager not required) |
+| WAN DNS | Cloudflare DNS (proxied / orange cloud) + `cloudflare-ddns` for A record updates |
 | GitOps | Flux v2 |
 
 ## Service Architecture
 
-### External Access (via Cloudflare Tunnel)
+### External Access (Cloudflare proxy + port forward)
+
+Traffic hits Cloudflare (DDoS / WAF / SSL at the edge), then your public IP. The router forwards TCP 443 to the MetalLB address for ingress-nginx.
 
 ```mermaid
 graph LR
-  Internet --> CF[Cloudflare Edge<br>grafana.keleveni.com]
-  CF -- "outbound tunnel<br>(no port open)" --> CD[cloudflared x2]
+  Internet --> CF[Cloudflare Edge<br>HTTPS]
+  CF --> WAN[Public WAN IP<br>Cloudflare A record]
+  WAN --> PF[Router<br>443 DNAT]
+  PF --> ML[MetalLB<br>ingress-nginx]
   subgraph K8s Cluster
-    CD --> GF[Grafana]
+    ML --> NG[ingress-nginx<br>TLS Origin cert]
+    NG --> GF[Grafana / Vaultwarden]
     PM[Prometheus] --> GF
     NE[node-exporter<br>per node] --> PM
   end
 ```
 
-### LAN Access (via MetalLB + Ingress)
+### LAN Access (split DNS)
+
+Clients on the LAN resolve `*.keleveni.com` to the MetalLB ingress IP (via `lan-dns` on UDP/TCP 53, or router DNS forward to a node running it). Browser traffic goes directly to MetalLB → ingress-nginx → services.
 
 ```mermaid
 graph LR
-  LAN --> ML[MetalLB<br>192.168.1.200]
+  LAN[LAN client] --> LDNS[lan-dns CoreDNS<br>hostNetwork :53]
+  LDNS --> ML[MetalLB<br>192.168.1.200]
   subgraph K8s Cluster
     ML --> NG[ingress-nginx<br>TLS termination]
-    CM[cert-manager<br>Let's Encrypt] -.-> NG
-    NG --> GF[Grafana]
+    NG --> GF[Grafana / Vaultwarden]
   end
 ```
 
@@ -60,7 +66,7 @@ graph LR
 graph LR
   GH[GitHub<br>homelab-k8s] -- poll --> FX[Flux]
   subgraph K8s Cluster
-    FX -- auto deploy --> HR[HelmReleases<br>monitoring, metallb,<br>ingress-nginx, cert-manager,<br>cloudflare-tunnel]
+    FX -- auto deploy --> HR[HelmReleases<br>monitoring, metallb,<br>ingress-nginx, cilium]
   end
 ```
 
@@ -79,16 +85,41 @@ graph TB
     W1_MS[metallb-speaker]
   end
   subgraph worker-2 [worker-2 / 192.168.1.102]
-    W2_CD1[cloudflared]
-    W2_CD2[cloudflared]
     W2_IG[ingress-nginx]
-    W2_CM[cert-manager]
     W2_MC[metallb-controller]
     W2_KSM[kube-state-metrics]
     W2_NE[node-exporter]
     W2_MS[metallb-speaker]
   end
 ```
+
+## MetalLB + Cloudflare (secrets and router)
+
+These steps are not stored in Git: create TLS material and API tokens locally, then apply with `kubectl`.
+
+1. **Cloudflare Origin certificate** (15-year): create in the Cloudflare dashboard (SSL/TLS → Origin Server), then install the same cert in both namespaces that expose Ingress:
+
+   ```bash
+   kubectl create secret tls cloudflare-origin-tls -n monitoring \
+     --cert=origin.pem --key=origin.key
+   kubectl create secret tls cloudflare-origin-tls -n vaultwarden \
+     --cert=origin.pem --key=origin.key
+   ```
+
+2. **`cloudflare-ddns` API token** (Zone → DNS → Edit). The Deployment expects a Secret named `cloudflare-ddns` with key `api-key`:
+
+   ```bash
+   kubectl create secret generic cloudflare-ddns -n cloudflare-ddns \
+     --from-literal=api-key='YOUR_CLOUDFLARE_API_TOKEN'
+   ```
+
+   The manifest sets `ZONE=keleveni.com`, `SUBDOMAIN=*`, and `PROXIED=true` (orange cloud). If Cloudflare rejects a wildcard name via the updater, switch to explicit hostnames (for example `grafana` / `vault`) in the Deployment env.
+
+3. **Router**: forward WAN TCP **443** to the **MetalLB** IP that `ingress-nginx` receives (`kubectl get svc -n ingress-nginx`). Forward LAN DNS queries for `keleveni.com` to a **node IP** where `lan-dns` runs (DaemonSet uses `hostNetwork` on port 53).
+
+4. **`lan-dns` zone IP**: `clusters/homelab/lan-dns/configmap.yaml` maps `*.keleveni.com` to **192.168.1.200**. After ingress receives its LoadBalancer IP, update this file if your MetalLB assignment differs, then let Flux reconcile (or `kubectl apply`).
+
+5. **Cloudflare dashboard**: keep **proxied** (orange cloud) on the records that should use Cloudflare’s edge.
 
 ## Prerequisites
 

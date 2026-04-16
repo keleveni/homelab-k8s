@@ -5,6 +5,9 @@ metadata:
   namespace: monitoring
 spec:
   interval: 5m
+  dependsOn:
+    - name: ingress-nginx
+      namespace: ingress-nginx
   chart:
     spec:
       chart: kube-prometheus-stack
@@ -25,8 +28,17 @@ spec:
       persistence:
         enabled: false
       service:
-        type: NodePort
-        nodePort: 30080
+        type: ClusterIP
+      ingress:
+        enabled: true
+        ingressClassName: nginx
+        hosts:
+          - grafana.keleveni.com
+        path: /
+        tls:
+          - secretName: cloudflare-origin-tls
+            hosts:
+              - grafana.keleveni.com
     prometheus:
       prometheusSpec:
         retention: 7d

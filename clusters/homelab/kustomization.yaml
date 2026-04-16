@@ -3,6 +3,9 @@ kind: Kustomization
 resources:
   - flux-system
   - cilium
-  - cloudflare-tunnel
+  - metallb
+  - ingress-nginx
+  - lan-dns
+  - cloudflare-ddns
   - monitoring
   - vaultwarden

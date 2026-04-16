@@ -4,10 +4,9 @@ metadata:
   name: vaultwarden
   namespace: vaultwarden
 spec:
-  type: NodePort
+  type: ClusterIP
   selector:
     app: vaultwarden
   ports:
     - port: 80
       targetPort: 80
-      nodePort: 30082
