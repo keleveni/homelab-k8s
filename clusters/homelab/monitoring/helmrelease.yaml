@@ -27,6 +27,7 @@ spec:
           root_url: "https://grafana.keleveni.com"
       persistence:
         enabled: true
+        type: pvc
         storageClassName: local-path
         size: 1Gi
       initChownData:
