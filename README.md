@@ -12,121 +12,128 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 
 ## Cluster Architecture
 
-| Component | Value |
-|-----------|-------|
+| Layer | Component |
+|-------|-----------|
 | OS | Talos Linux v1.12.6 |
 | Kubernetes | v1.35.2 |
 | Container Runtime | containerd 2.1.6 |
-| CNI | Cilium (kube-proxy replacement) |
-| DNS | kube-system CoreDNS (in-cluster) + `lan-dns` (hostNetwork :53 for LAN `*.keleveni.com`) |
+| CNI | Cilium (kube-proxy replacement + Hubble) |
 | Storage | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
+| GitOps | Flux v2 (prune enabled) |
+
+## Network & Access
+
+| Layer | Component |
+|-------|-----------|
 | Load Balancer | MetalLB (L2 mode, 192.168.1.200-210) |
-| Ingress | ingress-nginx (LoadBalancer → MetalLB) |
-| TLS | Cloudflare Origin certificate (Kubernetes `Secret`; cert-manager not required) |
-| WAN DNS | Cloudflare DNS (proxied / orange cloud) + `cloudflare-ddns` for A record updates |
-| GitOps | Flux v2 |
+| Ingress | ingress-nginx (LoadBalancer via MetalLB) |
+| TLS | Cloudflare Origin certificate (15-year, cert-manager 不要) |
+| WAN DNS | Cloudflare DNS (proxied) + cloudflare-ddns (A record auto-update) |
+| DDoS / WAF | Cloudflare proxy (orange cloud) |
 
-## Service Architecture
+## Services
 
-### External Access (Cloudflare proxy + port forward)
+| Service | URL | Namespace |
+|---------|-----|-----------|
+| Grafana | `https://grafana.keleveni.com` | monitoring |
+| Vaultwarden | `https://vault.keleveni.com` | vaultwarden |
+| Prometheus | ClusterIP (internal) | monitoring |
 
-Traffic hits Cloudflare (DDoS / WAF / SSL at the edge), then your public IP. The router forwards TCP 443 to the MetalLB address for ingress-nginx.
+## Traffic Flow
 
-```mermaid
-graph LR
-  Internet --> CF[Cloudflare Edge<br>HTTPS]
-  CF --> WAN[Public WAN IP<br>Cloudflare A record]
-  WAN --> PF[Router<br>443 DNAT]
-  PF --> ML[MetalLB<br>ingress-nginx]
-  subgraph K8s Cluster
-    ML --> NG[ingress-nginx<br>TLS Origin cert]
-    NG --> GF[Grafana / Vaultwarden]
-    PM[Prometheus] --> GF
-    NE[node-exporter<br>per node] --> PM
-  end
-```
-
-### LAN Access (split DNS)
-
-Clients on the LAN resolve `*.keleveni.com` to the MetalLB ingress IP (via `lan-dns` on UDP/TCP 53, or router DNS forward to a node running it). Browser traffic goes directly to MetalLB → ingress-nginx → services.
+外部・LAN ともに Cloudflare プロキシ経由で同一ドメインでアクセス可能（ヘアピン NAT はポートフォワードで解決済み）。
 
 ```mermaid
 graph LR
-  LAN[LAN client] --> LDNS[lan-dns CoreDNS<br>hostNetwork :53]
-  LDNS --> ML[MetalLB<br>192.168.1.200]
+  Client[Client<br>LAN / Internet] --> CF[Cloudflare Edge<br>DDoS + WAF + TLS]
+  CF --> WAN[Public IP<br>Dynamic DNS]
+  WAN --> RT[Router<br>TCP 443 DNAT]
+  RT --> ML[MetalLB<br>192.168.1.200]
   subgraph K8s Cluster
-    ML --> NG[ingress-nginx<br>TLS termination]
-    NG --> GF[Grafana / Vaultwarden]
+    ML --> NG[ingress-nginx<br>Origin cert TLS]
+    NG --> GF[Grafana]
+    NG --> VW[Vaultwarden]
+    PM[Prometheus] -.-> GF
+    NE[node-exporter<br>× 3 nodes] -.-> PM
   end
 ```
 
-### GitOps (Flux)
+## GitOps (Flux)
 
 ```mermaid
 graph LR
   GH[GitHub<br>homelab-k8s] -- poll --> FX[Flux]
   subgraph K8s Cluster
-    FX -- auto deploy --> HR[HelmReleases<br>monitoring, metallb,<br>ingress-nginx, cilium]
+    FX -- deploy --> HR[HelmReleases]
+    FX -- deploy --> KS[Kustomizations]
   end
 ```
 
-### Pod Layout
+Flux Kustomization の依存関係:
 
-```mermaid
-graph TB
-  subgraph cp-1 [cp-1 / 192.168.1.100 / Control Plane]
-    CP_NE[node-exporter]
-    CP_MS[metallb-speaker]
-  end
-  subgraph worker-1 [worker-1 / 192.168.1.101]
-    W1_GF[Grafana]
-    W1_PM[Prometheus]
-    W1_NE[node-exporter]
-    W1_MS[metallb-speaker]
-  end
-  subgraph worker-2 [worker-2 / 192.168.1.102]
-    W2_IG[ingress-nginx]
-    W2_MC[metallb-controller]
-    W2_KSM[kube-state-metrics]
-    W2_NE[node-exporter]
-    W2_MS[metallb-speaker]
-  end
+```
+flux-system (main)
+├── metallb          ← HelmRelease
+├── metallb-config   ← IPAddressPool / L2Advertisement (dependsOn: flux-system)
+├── ingress-nginx    ← HelmRelease (dependsOn: metallb)
+├── cloudflare-ddns  ← Deployment
+├── monitoring       ← HelmRelease (dependsOn: ingress-nginx)
+└── vaultwarden      ← Deployment + Ingress
 ```
 
-## MetalLB + Cloudflare (secrets and router)
+## Secrets (Git 管理外)
 
-These steps are not stored in Git: create TLS material and API tokens locally, then apply with `kubectl`.
+以下は手動で作成が必要:
 
-1. **Cloudflare Origin certificate** (15-year): create in the Cloudflare dashboard (SSL/TLS → Origin Server), then install the same cert in both namespaces that expose Ingress:
+### 1. Cloudflare Origin certificate
 
-   ```bash
-   kubectl create secret tls cloudflare-origin-tls -n monitoring \
-     --cert=origin.pem --key=origin.key
-   kubectl create secret tls cloudflare-origin-tls -n vaultwarden \
-     --cert=origin.pem --key=origin.key
-   ```
+Cloudflare Dashboard → SSL/TLS → Origin Server → Create Certificate (`*.keleveni.com`)
 
-2. **`cloudflare-ddns` API token** (Zone → DNS → Edit). The Deployment expects a Secret named `cloudflare-ddns` with key `api-key`:
+```bash
+kubectl create secret tls cloudflare-origin-tls -n monitoring \
+  --cert=origin.pem --key=origin.key
+kubectl create secret tls cloudflare-origin-tls -n vaultwarden \
+  --cert=origin.pem --key=origin.key
+```
 
-   ```bash
-   kubectl create secret generic cloudflare-ddns -n cloudflare-ddns \
-     --from-literal=api-key='YOUR_CLOUDFLARE_API_TOKEN'
-   ```
+### 2. cloudflare-ddns API token
 
-   The manifest sets `ZONE=keleveni.com`, `SUBDOMAIN=*`, and `PROXIED=true` (orange cloud). If Cloudflare rejects a wildcard name via the updater, switch to explicit hostnames (for example `grafana` / `vault`) in the Deployment env.
+Cloudflare Dashboard → API Token → Zone DNS Edit
 
-3. **Router**: forward WAN TCP **443** to the **MetalLB** IP that `ingress-nginx` receives (`kubectl get svc -n ingress-nginx`). Forward LAN DNS queries for `keleveni.com` to a **node IP** where `lan-dns` runs (DaemonSet uses `hostNetwork` on port 53).
+```bash
+kubectl create secret generic cloudflare-ddns -n cloudflare-ddns \
+  --from-literal=api-key='YOUR_CLOUDFLARE_API_TOKEN'
+```
 
-4. **`lan-dns` zone IP**: `clusters/homelab/lan-dns/configmap.yaml` maps `*.keleveni.com` to **192.168.1.200**. After ingress receives its LoadBalancer IP, update this file if your MetalLB assignment differs, then let Flux reconcile (or `kubectl apply`).
+### 3. Grafana admin password
 
-5. **Cloudflare dashboard**: keep **proxied** (orange cloud) on the records that should use Cloudflare’s edge.
+```bash
+kubectl create secret generic grafana-admin -n monitoring \
+  --from-literal=admin-user=admin \
+  --from-literal=admin-password='YOUR_PASSWORD'
+```
+
+### 4. Vaultwarden admin token
+
+```bash
+kubectl create secret generic vaultwarden-admin -n vaultwarden \
+  --from-literal=admin-token='YOUR_ADMIN_TOKEN'
+```
+
+## Router Settings
+
+| Setting | Value |
+|---------|-------|
+| Port Forward | WAN TCP 443 → 192.168.1.200 |
 
 ## Prerequisites
 
 - Raspberry Pi 5 × 3
 - SD card × 3
+- NVMe SSD × 3
 - [talosctl](https://www.talos.dev/latest/introduction/getting-started/#talosctl)
 - kubectl
+- Cloudflare account (domain managed)
 
 ## Setup
 
@@ -151,7 +158,6 @@ talosctl gen config homelab-k8s https://192.168.1.100:6443 \
 
 ```bash
 talosctl config merge talosconfig
-# context 名を確認して切り替え
 talosctl config context <context-name>
 talosctl config endpoint 192.168.1.100
 talosctl config node 192.168.1.100
@@ -195,13 +201,8 @@ kubectl label node talos-7sd-211 node-role.kubernetes.io/worker=
 ### 8. 動作確認
 
 ```bash
-# ノード確認
 kubectl get nodes
-
-# EPHEMERAL が NVMe にあることを確認
 talosctl -n 192.168.1.100 get discoveredvolumes | grep EPHEMERAL
-
-# etcd 安定確認
 talosctl -n 192.168.1.100 service etcd
 ```
 
@@ -210,11 +211,9 @@ talosctl -n 192.168.1.100 service etcd
 SD カード入れ替えなどで再セットアップする場合:
 
 ```bash
-# STATE/EPHEMERAL をワイプ (BOOT は残るので SD カードブートは壊れない)
 talosctl -n <node-ip> reset --system-labels-to-wipe STATE,EPHEMERAL \
   --reboot --graceful=false
 
-# メンテナンスモードで起動後、config apply
 talosctl apply-config -n <node-ip> -f <controlplane|worker>.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml --insecure
 ```
@@ -239,18 +238,9 @@ Talos は SD カードに `dd` で焼いた時点で「インストール済み�
 
 SD カードの I/O 性能が低いため etcd の fsync がタイムアウトし、ヘルスチェックが flapping → RBAC が適用できない → API サーバーが認証を通さない、という連鎖的な障害が発生する。
 
-```
-# 実際の確認方法
-$ talosctl -n <node> get systemdisk
-# → mmcblk0 と表示されたら SD カードで動作中
-
-$ talosctl -n <node> mounts | grep /var
-# → /dev/mmcblk0pX なら SD カード上で etcd が動作
-```
-
 ### 解決策: VolumeConfig で EPHEMERAL を NVMe に配置
 
-`patches/volume-ephemeral-nvme.yaml` を作成:
+`patches/volume-ephemeral-nvme.yaml`:
 
 ```yaml
 apiVersion: v1alpha1
@@ -263,29 +253,13 @@ provisioning:
   minSize: 2GiB
 ```
 
-適用手順:
-
-```bash
-# 1. 既存の EPHEMERAL をワイプ (BOOT は残るので SD カードブートは壊れない)
-talosctl -n <node> reset --system-labels-to-wipe STATE,EPHEMERAL --reboot --graceful=false
-
-# 2. メンテナンスモードで起動後、VolumeConfig パッチ付きで apply
-talosctl apply-config -n <node> -f controlplane.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml --insecure
-
-# 3. bootstrap (CP のみ、初回のみ)
-talosctl bootstrap -n <cp-node>
-```
-
 適用後の確認:
 
 ```bash
-# EPHEMERAL が NVMe にあることを確認
-$ talosctl -n <node> get discoveredvolumes | grep EPHEMERAL
+talosctl -n <node> get discoveredvolumes | grep EPHEMERAL
 # → nvme0n1pX  EPHEMERAL
 
-# /var が NVMe にマウントされていることを確認
-$ talosctl -n <node> mounts | grep /var
+talosctl -n <node> mounts | grep /var
 # → /dev/nvme0n1pX  /var
 ```
 
