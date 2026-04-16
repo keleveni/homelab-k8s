@@ -7,9 +7,7 @@ data:
   # Must match the ingress-nginx LoadBalancer IP from MetalLB (first IP in pool by default).
   Corefile: |
     .:53 {
-        file /etc/coredns/zones/keleveni.db keleveni.com {
-            fallthrough
-        }
+        file /etc/coredns/zones/keleveni.db keleveni.com
         forward . 1.1.1.1 8.8.8.8
         log
         errors
