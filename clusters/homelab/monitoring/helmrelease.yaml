@@ -54,6 +54,16 @@ spec:
         runAsNonRoot: true
       initChownData:
         enabled: false
+      # Cap Grafana so a runaway query or memory leak can't take down the
+      # RPi5 host. limits are deliberately tight; adjust if legitimate use
+      # hits OOMKilled.
+      resources:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: 500m
+          memory: 512Mi
       persistence:
         enabled: true
         type: pvc
@@ -80,6 +90,16 @@ spec:
     prometheus:
       prometheusSpec:
         retention: 7d
+        # Same rationale as grafana above: bound memory so a scrape / WAL
+        # spike can't crash the whole node. ~50k active series fits in ~1Gi;
+        # raise if num series grows.
+        resources:
+          requests:
+            cpu: 200m
+            memory: 1Gi
+          limits:
+            cpu: 1500m
+            memory: 2Gi
         securityContext:
           runAsUser: 0
           runAsGroup: 0
