@@ -163,22 +163,30 @@
     },
     {
       "type": "timeseries",
-      "title": "5V rail voltage",
+      "title": "CPU Frequency (avg per node) — thermal throttling 検知用",
       "id": 6,
       "datasource": "Prometheus",
+      "description": "RPi5 max=2.4GHz / min=1.5GHz。熱 throttle で max に張り付かなくなる。温度パネルと時間軸を合わせて見る",
       "gridPos": { "h": 5, "w": 12, "x": 12, "y": 14 },
       "fieldConfig": {
         "defaults": {
-          "unit": "volt",
-          "custom": { "drawStyle": "line", "fillOpacity": 10 }
+          "unit": "hertz",
+          "custom": { "drawStyle": "line", "lineInterpolation": "smooth", "fillOpacity": 10 },
+          "min": 1.4e9,
+          "max": 2.5e9
         }
       },
-      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "min"] } },
+      "options": { "legend": { "displayMode": "table", "placement": "bottom", "calcs": ["mean", "min", "max"] } },
       "targets": [
         {
-          "expr": "node_hwmon_in_volts{chip=\"soc_107c000000:firmware_raspberrypi_hwmon\"}",
-          "legendFormat": "{{instance}}",
+          "expr": "avg by (instance) (node_cpu_scaling_frequency_hertz)",
+          "legendFormat": "{{instance}} avg",
           "refId": "A"
+        },
+        {
+          "expr": "max by (instance) (node_cpu_frequency_max_hertz)",
+          "legendFormat": "{{instance}} max(cap)",
+          "refId": "B"
         }
       ]
     }
