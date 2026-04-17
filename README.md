@@ -151,6 +151,26 @@ kubectl create secret generic vaultwarden-admin -n vaultwarden \
 - kubectl
 - Cloudflare account (domain managed)
 
+## Talos image (Image Factory)
+
+RPi5 向け Talos イメージは [Image Factory](https://factory.talos.dev) でスキーマ生成後に DL する。
+
+- **Schematic ID**: `a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4`
+  - Overlay: `siderolabs/sbc-raspberrypi`
+  - Extensions: なし
+- **DL**:
+  ```bash
+  curl -L -o talos-arm64-rpi5-v1.12.6.raw.xz \
+    https://factory.talos.dev/image/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4/v1.12.6/metal-arm64.raw.xz
+  ```
+  注意: ブラウザの「ページを保存」ではなく必ず**リンク保存** or `curl` で取得する (HTML を保存すると 13KB の壊れたファイルになる)
+- **SD 焼き込み**:
+  ```bash
+  diskutil unmountDisk /dev/diskN
+  xz -dc talos-arm64-rpi5-v1.12.6.raw.xz | sudo dd of=/dev/rdiskN bs=4m status=progress
+  diskutil eject /dev/diskN
+  ```
+
 ## Setup
 
 ### 1. secrets 生成 (初回のみ)
@@ -181,18 +201,33 @@ talosctl config node 192.168.1.100
 
 ### 4. config apply (各ノードがメンテナンスモードで起動している状態で)
 
+`patches/` 以下の 3つを全部 apply する必要がある:
+
+- `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化)
+- `cilium.yaml` — デフォルト CNI 無効化 + kube-proxy 無効化 (Cilium が肩代わり)
+- `var-mnt-writable.yaml` — kubelet から `/var/mnt` を rw で見せる (local-path-provisioner が subPath で正しく動くため)
+
 ```bash
 # Control Plane
 talosctl apply-config -n 192.168.1.100 -f controlplane.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml --insecure
+  --config-patch @patches/volume-ephemeral-nvme.yaml \
+  --config-patch @patches/cilium.yaml \
+  --config-patch @patches/var-mnt-writable.yaml \
+  --insecure
 
 # Worker 1
 talosctl apply-config -n 192.168.1.101 -f worker.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml --insecure
+  --config-patch @patches/volume-ephemeral-nvme.yaml \
+  --config-patch @patches/cilium.yaml \
+  --config-patch @patches/var-mnt-writable.yaml \
+  --insecure
 
 # Worker 2
 talosctl apply-config -n 192.168.1.102 -f worker.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml --insecure
+  --config-patch @patches/volume-ephemeral-nvme.yaml \
+  --config-patch @patches/cilium.yaml \
+  --config-patch @patches/var-mnt-writable.yaml \
+  --insecure
 ```
 
 ### 5. bootstrap (初回のみ、CP で実行)
@@ -210,8 +245,10 @@ talosctl -n 192.168.1.100 kubeconfig --force
 ### 7. Worker ノードにロールラベルを付与
 
 ```bash
-kubectl label node talos-7pd-pv6 node-role.kubernetes.io/worker=
-kubectl label node talos-7sd-211 node-role.kubernetes.io/worker=
+# hostname は talosctl gen で自動生成された UID ベース (e.g. talos-xxx-xxx)
+kubectl get nodes
+kubectl label node <worker-1-hostname> node-role.kubernetes.io/worker=
+kubectl label node <worker-2-hostname> node-role.kubernetes.io/worker=
 ```
 
 ### 8. 動作確認
@@ -231,8 +268,24 @@ talosctl -n <node-ip> reset --system-labels-to-wipe STATE,EPHEMERAL \
   --reboot --graceful=false
 
 talosctl apply-config -n <node-ip> -f <controlplane|worker>.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml --insecure
+  --config-patch @patches/volume-ephemeral-nvme.yaml \
+  --config-patch @patches/cilium.yaml \
+  --config-patch @patches/var-mnt-writable.yaml \
+  --insecure
 ```
+
+### SD 焼き直しだけで復旧する場合の挙動 (2026-04-18 の経験)
+
+3台全部 SD を焼き直して config apply しても、**NVMe 上の EPHEMERAL は残ったまま**なので etcd データ (cluster state、node secrets、Flux 状態、PV ディレクトリ) は全部保持される。
+
+- `talosctl bootstrap` は "etcd data directory is not empty" (AlreadyExists) エラーを返すが**これは正常**。既存 data でそのまま etcd が起動する
+- secrets.yaml が同じ = CA が同じ なので、新しく焼いた SD + 既存 etcd で矛盾なく接続できる
+- machine UID は SD 焼き直しで再生成されるため、新しい hostname (`talos-xxx-xxx`) で登録される。**古い node エントリが NotReady のゴーストとして残る**ので手動削除が必要:
+  ```bash
+  kubectl get nodes   # 古い hostname を確認
+  kubectl delete node <old-hostname> ...
+  ```
+- 完全クリーンに戻したい場合は、SD に加えて NVMe も `reset --system-labels-to-wipe STATE,EPHEMERAL` で消すか、`wipefs` 等で物理 wipe する
 
 ---
 
