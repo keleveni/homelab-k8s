@@ -37,6 +37,7 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 |---------|-----|-----------|
 | Grafana | `https://grafana.keleveni.com` | monitoring |
 | Vaultwarden | `https://vault.keleveni.com` | vaultwarden |
+| Hubble UI | `https://hubble.keleveni.com` | cilium |
 | Prometheus | ClusterIP (internal) | monitoring |
 
 ## Traffic Flow
@@ -94,7 +95,11 @@ kubectl create secret tls cloudflare-origin-tls -n monitoring \
   --cert=origin.pem --key=origin.key
 kubectl create secret tls cloudflare-origin-tls -n vaultwarden \
   --cert=origin.pem --key=origin.key
+kubectl create secret tls cloudflare-origin-tls -n cilium \
+  --cert=origin.pem --key=origin.key
 ```
+
+Hubble UI Ingress (`hubble.keleveni.com`) を使う場合は、Cloudflare DNS に `hubble` の CNAME（Tunnel 等）を追加。Hubble UI は組み込み認証を持たないため、**basic-auth Secret (下記) は必須**。可能なら Cloudflare Access も前段に置くと二重化できる。
 
 ### 2. cloudflare-ddns API token
 
@@ -113,7 +118,18 @@ kubectl create secret generic grafana-admin -n monitoring \
   --from-literal=admin-password='YOUR_PASSWORD'
 ```
 
-### 4. Vaultwarden admin token
+### 4. Hubble UI basic-auth
+
+Hubble UI は認証機構を持たないため Ingress 側で basic-auth をかける。`htpasswd` で Secret を作成:
+
+```bash
+htpasswd -c /tmp/hubble-ui.htpasswd USERNAME        # パスワード対話入力
+kubectl create secret generic hubble-ui-basic-auth -n cilium \
+  --from-file=auth=/tmp/hubble-ui.htpasswd
+rm /tmp/hubble-ui.htpasswd
+```
+
+### 5. Vaultwarden admin token
 
 ```bash
 kubectl create secret generic vaultwarden-admin -n vaultwarden \
