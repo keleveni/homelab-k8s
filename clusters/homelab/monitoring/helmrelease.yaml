@@ -89,7 +89,12 @@ spec:
               - grafana.keleveni.com
     prometheus:
       prometheusSpec:
-        retention: 7d
+        # Shorter retention keeps memory & disk lower on RPi5; we rarely look
+        # past a day anyway and remote_write is a better answer for long-term.
+        retention: 3d
+        # Log slow queries to the PV so we can post-mortem a Grafana-induced
+        # spike without having to reproduce it live. Bounded by TSDB disk.
+        queryLogFile: /prometheus/queries.log
         # Same rationale as grafana above: bound memory so a scrape / WAL
         # spike can't crash the whole node. ~50k active series fits in ~1Gi;
         # raise if num series grows.
