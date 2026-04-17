@@ -30,7 +30,10 @@ spec:
           cookie_secure: true
           strict_transport_security: true
           strict_transport_security_max_age_seconds: 86400
-      # Exclude the worker that had kubelet/NotReady issues (edit hostname if nodes change).
+      # Pin Grafana to talos-7sd-211. local-path uses WaitForFirstConsumer so the
+      # PVC is anchored to the scheduled node; moving Grafana elsewhere would need
+      # a PVC recreate. Also keeps control-plane (talos-hfa-r4d) and the flaky
+      # talos-7pd-pv6 worker off-limits.
       affinity:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -40,6 +43,17 @@ spec:
                     operator: NotIn
                     values:
                       - talos-7pd-pv6
+                      - talos-hfa-r4d
+      # Talos blocks the init-chown-data CAP_CHOWN; disable it and run Grafana
+      # directly as 472:472 so the PVC is written with matching ownership from
+      # the start (no chown needed).
+      securityContext:
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+        runAsNonRoot: true
+      initChownData:
+        enabled: false
       persistence:
         enabled: true
         type: pvc
