@@ -15,3 +15,10 @@ configMapGenerator:
         grafana_dashboard: "1"
     files:
       - blackbox-exporter.json=blackbox-exporter-dashboard.json
+  - name: rpi5-thermals-dashboard
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"
+    files:
+      - rpi5-thermals.json=rpi5-thermals-dashboard.json
