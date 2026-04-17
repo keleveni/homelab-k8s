@@ -1,0 +1,15 @@
+# Expose /var/mnt to the kubelet mount namespace as read-write so that pods
+# (e.g. the local-path-provisioner helper pod) can mkdir there. Used to move
+# the local-path storage root out of /var/opt and into /var/mnt so that
+# kubelet subPath bind mounts resolve to the PV instead of the container's
+# writable layer. See Issue #25.
+machine:
+  kubelet:
+    extraMounts:
+      - destination: /var/mnt
+        type: bind
+        source: /var/mnt
+        options:
+          - bind
+          - rshared
+          - rw
