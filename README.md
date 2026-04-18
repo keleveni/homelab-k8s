@@ -201,11 +201,12 @@ talosctl config node 192.168.1.100
 
 ### 4. config apply (各ノードがメンテナンスモードで起動している状態で)
 
-`patches/` 以下の 3つを全部 apply する必要がある:
+`patches/` 以下の 4つを全部 apply する必要がある:
 
 - `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化)
 - `cilium.yaml` — デフォルト CNI 無効化 + kube-proxy 無効化 (Cilium が肩代わり)
 - `var-mnt-writable.yaml` — kubelet から `/var/mnt` を rw で見せる (local-path-provisioner が subPath で正しく動くため)
+- `talos-logging.yaml` — syslog を fluent-bit (192.168.1.101:6514) へ転送
 
 ```bash
 # Control Plane
@@ -213,6 +214,7 @@ talosctl apply-config -n 192.168.1.100 -f controlplane.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml \
   --config-patch @patches/cilium.yaml \
   --config-patch @patches/var-mnt-writable.yaml \
+  --config-patch @patches/talos-logging.yaml \
   --insecure
 
 # Worker 1
@@ -220,6 +222,7 @@ talosctl apply-config -n 192.168.1.101 -f worker.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml \
   --config-patch @patches/cilium.yaml \
   --config-patch @patches/var-mnt-writable.yaml \
+  --config-patch @patches/talos-logging.yaml \
   --insecure
 
 # Worker 2
@@ -227,6 +230,7 @@ talosctl apply-config -n 192.168.1.102 -f worker.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml \
   --config-patch @patches/cilium.yaml \
   --config-patch @patches/var-mnt-writable.yaml \
+  --config-patch @patches/talos-logging.yaml \
   --insecure
 ```
 
