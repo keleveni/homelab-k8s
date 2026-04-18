@@ -9,3 +9,4 @@ resources:
   - monitoring
   - vaultwarden
   - local-path-storage
+  - logging

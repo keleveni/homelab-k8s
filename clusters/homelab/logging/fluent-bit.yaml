@@ -1,0 +1,110 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-config
+  namespace: logging
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush        1
+        Grace        5
+        Log_Level    info
+        Daemon       off
+        HTTP_Server  On
+        HTTP_Listen  0.0.0.0
+        HTTP_Port    2020
+
+    [INPUT]
+        Name         tcp
+        Listen       0.0.0.0
+        Port         6514
+        Chunk_Size   32
+        Buffer_Size  64
+        Format       json
+        Tag          talos
+
+    # stdout: `kubectl logs` で最新行をライブ確認できる
+    [OUTPUT]
+        Name    stdout
+        Match   *
+
+    # file: PVC に恒久書き込み、crash 後も残る
+    [OUTPUT]
+        Name       file
+        Match      *
+        Path       /logs
+        File       talos.log
+        Format     plain
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fluent-bit-talos
+  namespace: logging
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate   # hostPort 競合を避ける
+  selector:
+    matchLabels:
+      app: fluent-bit-talos
+  template:
+    metadata:
+      labels:
+        app: fluent-bit-talos
+    spec:
+      hostNetwork: true            # Talos (OS) から直接 192.168.1.101:6514 で届く
+      dnsPolicy: ClusterFirstWithHostNet
+      # .101 固定 (一番安定した worker)。SD 焼き直しで hostname が変わったら要更新
+      nodeSelector:
+        kubernetes.io/hostname: talos-w5r-0uq
+      # システム側 pod として優先スケジュール
+      priorityClassName: system-node-critical
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: fluent-bit
+          image: cr.fluentbit.io/fluent/fluent-bit:4.0.7
+          args:
+            - -c
+            - /fluent-bit/etc/fluent-bit.conf
+          ports:
+            - containerPort: 6514
+              hostPort: 6514
+              name: talos-log
+              protocol: TCP
+            - containerPort: 2020
+              name: metrics
+              protocol: TCP
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+          readinessProbe:
+            tcpSocket:
+              port: 6514
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 2020
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          volumeMounts:
+            - name: config
+              mountPath: /fluent-bit/etc
+            - name: logs
+              mountPath: /logs
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit-config
+        - name: logs
+          persistentVolumeClaim:
+            claimName: talos-syslog
