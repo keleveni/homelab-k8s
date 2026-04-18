@@ -24,6 +24,14 @@ data:
         Format       json
         Tag          talos
 
+    # auditd の syscall ログは 1 node 数 MB/min に達し、post-mortem に
+    # 使える情報も薄いので丸ごと drop する。kernel panic 検知には auditd
+    # ではなく kern 側 (talos-service=kernel etc) を見る。
+    [FILTER]
+        Name    grep
+        Match   *
+        Exclude talos-service auditd
+
     # stdout: `kubectl logs` で最新行をライブ確認できる
     [OUTPUT]
         Name    stdout
