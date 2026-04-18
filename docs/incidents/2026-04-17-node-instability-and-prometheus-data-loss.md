@@ -7,7 +7,7 @@
 
 ## 症状
 
-1. **07:58 UTC: 3ノード同時再起動**
+~1. **07:58 UTC: 3ノード同時再起動**~
    - dmesg から全ノードが同じ秒内にフレッシュブート（時刻 1970 スタート → NTP で 56 年跳躍）
    - ping 不通 → 手動再投入で復旧
 2. **以降 talos-7pd-pv6 が不規則に NotReady**（ping→復旧→再不通の繰り返し）
@@ -59,8 +59,7 @@
 Grafana/Vaultwarden が無事だったのは subPath を使っていないから（PV 直マウント）。Prometheus は prometheus-operator 仕様で subPath 固定（`prometheus-db`）なのでこのバグを踏み抜いた。
 
 ## 復旧手順
-
-### Phase 0: Grafana/Prometheus のリソース limit 追加 (Issue #24 Phase 1)
+~### Phase 0: Grafana/Prometheus のリソース limit 追加 (Issue #24 Phase 1)~
 
 `clusters/homelab/monitoring/helmrelease.yaml`:
 

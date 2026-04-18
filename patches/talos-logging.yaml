@@ -1,0 +1,9 @@
+# Stream kernel + Talos service logs to the in-cluster fluent-bit receiver
+# (hostNetwork pod pinned on 192.168.1.101).
+# On the next crash, Talos will flush messages up to the fault to fluent-bit,
+# and we can grep /logs/talos.log on the PVC for the post-mortem.
+machine:
+  logging:
+    destinations:
+      - endpoint: tcp://192.168.1.101:6514
+        format: json_lines
