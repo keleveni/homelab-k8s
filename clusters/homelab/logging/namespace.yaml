@@ -3,5 +3,5 @@ kind: Namespace
 metadata:
   name: logging
   labels:
-    # hostPath + hostNetwork を使うので baseline 許容
-    pod-security.kubernetes.io/enforce: baseline
+    # fluent-bit が hostNetwork + hostPort 6514 を使うので privileged 必須
+    pod-security.kubernetes.io/enforce: privileged
