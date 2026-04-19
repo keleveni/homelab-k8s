@@ -3,8 +3,7 @@ kind: Ingress
 metadata:
   name: nginx
   namespace: nginx-test
-  annotations:
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+
 spec:
   ingressClassName: nginx
   tls:
