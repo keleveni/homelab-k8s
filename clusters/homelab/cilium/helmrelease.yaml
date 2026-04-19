@@ -8,6 +8,7 @@ spec:
   chart:
     spec:
       chart: cilium
+      version: 1.19.3
       sourceRef:
         kind: HelmRepository
         name: cilium
@@ -41,29 +42,4 @@ spec:
         enabled: false
       hostRoot: /sys/fs/cgroup
     hubble:
-      enabled: true
-      relay:
-        enabled: true
-      ui:
-        enabled: true
-        # Hubble UI has no built-in auth — basic-auth is required; layer
-        # Cloudflare Access on top if possible. Secrets cloudflare-origin-tls
-        # and hubble-ui-basic-auth must exist in the cilium namespace.
-        ingress:
-          enabled: true
-          className: nginx
-          hosts:
-            - hubble.keleveni.com
-          tls:
-            - secretName: cloudflare-origin-tls
-              hosts:
-                - hubble.keleveni.com
-          annotations:
-            nginx.ingress.kubernetes.io/ssl-redirect: "true"
-            nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
-            nginx.ingress.kubernetes.io/auth-type: basic
-            nginx.ingress.kubernetes.io/auth-secret: hubble-ui-basic-auth
-            nginx.ingress.kubernetes.io/auth-realm: "Hubble UI"
-            # Hubble UI may hold long-lived requests / streaming-style responses.
-            nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-            nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+      enabled: false

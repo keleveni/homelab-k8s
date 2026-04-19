@@ -1,7 +1,0 @@
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: logging
-  labels:
-    # fluent-bit が hostNetwork + hostPort 6514 を使うので privileged 必須
-    pod-security.kubernetes.io/enforce: privileged
