@@ -5,4 +5,5 @@ resources:
   - metallb/install
   - metallb-config
   - ingress-nginx
+  - apps/cloudflare-ddns
   - apps/nginx-test
