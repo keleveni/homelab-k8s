@@ -1,0 +1,81 @@
+cluster:
+  name: homelab
+
+destinations:
+  - name: grafana-cloud-metrics
+    type: prometheus
+    url: https://prometheus-prod-49-prod-ap-northeast-0.grafana.net/api/prom/push
+    secret:
+      create: false
+      name: grafana-cloud-credentials
+      namespace: monitoring
+    auth:
+      type: basic
+      usernameKey: metrics-username
+      passwordKey: metrics-password
+
+  - name: grafana-cloud-logs
+    type: loki
+    url: https://logs-prod-030.grafana.net/loki/api/v1/push
+    secret:
+      create: false
+      name: grafana-cloud-credentials
+      namespace: monitoring
+    auth:
+      type: basic
+      usernameKey: logs-username
+      passwordKey: logs-password
+
+clusterMetrics:
+  enabled: true
+  # opencost / kepler は homelab には不要 + ARM64 で不安定なので OFF のまま
+  opencost:
+    enabled: false
+  kepler:
+    enabled: false
+
+clusterEvents:
+  enabled: true
+
+podLogs:
+  enabled: true
+
+integrations:
+  alloy:
+    instances:
+      - name: alloy
+        labelSelectors:
+          app.kubernetes.io/name:
+            - alloy-metrics
+            - alloy-singleton
+            - alloy-logs
+
+alloy-metrics:
+  enabled: true
+  alloy:
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
+
+alloy-singleton:
+  enabled: true
+  alloy:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
+
+alloy-logs:
+  enabled: true
+  alloy:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 64Mi
+      limits:
+        memory: 256Mi
