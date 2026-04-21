@@ -1,0 +1,9 @@
+machine:
+  install:
+    extraKernelArgs:
+      # RPi5 + KIOXIA KBG60ZNS256G で PCIe L1 ASPM 復帰失敗が
+      # CP (etcd) の瞬死を誘発するため全面無効化。詳細は Issue #22。
+      - pcie_aspm=off
+    # Talos の UKI は cmdline を焼き込み、extraKernelArgs を無視する。
+    # GRUB 側 cmdline を使うように明示して上記 arg を有効化する。
+    grubUseUKICmdline: false
