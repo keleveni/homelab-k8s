@@ -5,5 +5,7 @@ resources:
   - metallb/install
   - metallb-config
   - ingress-nginx
+  - local-path-storage
   - apps/cloudflare-ddns
+  - apps/vaultwarden
   - apps/nginx-test
