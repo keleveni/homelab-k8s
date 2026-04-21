@@ -136,6 +136,23 @@ kubectl create secret generic vaultwarden-admin -n vaultwarden \
   --from-literal=admin-token='YOUR_ADMIN_TOKEN'
 ```
 
+### 6. Grafana Cloud credentials (k8s-monitoring)
+
+Grafana Cloud の Kubernetes Integration ウィザードで生成した metrics / logs 用トークンと
+instance ID を 1 つの Secret にまとめて保管。`clusters/homelab/monitoring/values.yaml` の
+`destinations[].secret` から参照される。
+
+```bash
+kubectl create namespace monitoring
+kubectl create secret generic grafana-cloud-credentials -n monitoring \
+  --from-literal=metrics-username='YOUR_METRICS_INSTANCE_ID' \
+  --from-literal=metrics-password='YOUR_METRICS_TOKEN' \
+  --from-literal=logs-username='YOUR_LOGS_INSTANCE_ID' \
+  --from-literal=logs-password='YOUR_LOGS_TOKEN'
+```
+
+同じトークンで metrics/logs 両方書けるなら `metrics-password` と `logs-password` に同値を入れる。
+
 ## Router Settings
 
 | Setting | Value |
@@ -201,36 +218,32 @@ talosctl config node 192.168.1.100
 
 ### 4. config apply (各ノードがメンテナンスモードで起動している状態で)
 
-`patches/` 以下の 4つを全部 apply する必要がある:
+`patches/` 以下を全部 apply する必要がある:
 
 - `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化)
 - `cilium.yaml` — デフォルト CNI 無効化 + kube-proxy 無効化 (Cilium が肩代わり)
-- `var-mnt-writable.yaml` — kubelet から `/var/mnt` を rw で見せる (local-path-provisioner が subPath で正しく動くため)
-- `talos-logging.yaml` — syslog を fluent-bit (192.168.1.101:6514) へ転送
+- `kernel-args.yaml` — **`pcie_aspm=off` を追加** (ASPM L1 復帰失敗で CP が瞬死する問題の回避、Issue #22)。`grubUseUKICmdline: false` も同時指定しないと UKI 側 cmdline が優先され args が効かない
 
 ```bash
 # Control Plane
 talosctl apply-config -n 192.168.1.100 -f controlplane.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml \
   --config-patch @patches/cilium.yaml \
-  --config-patch @patches/var-mnt-writable.yaml \
-  --config-patch @patches/talos-logging.yaml \
+  --config-patch @patches/kernel-args.yaml \
   --insecure
 
 # Worker 1
 talosctl apply-config -n 192.168.1.101 -f worker.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml \
   --config-patch @patches/cilium.yaml \
-  --config-patch @patches/var-mnt-writable.yaml \
-  --config-patch @patches/talos-logging.yaml \
+  --config-patch @patches/kernel-args.yaml \
   --insecure
 
 # Worker 2
 talosctl apply-config -n 192.168.1.102 -f worker.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml \
   --config-patch @patches/cilium.yaml \
-  --config-patch @patches/var-mnt-writable.yaml \
-  --config-patch @patches/talos-logging.yaml \
+  --config-patch @patches/kernel-args.yaml \
   --insecure
 ```
 
@@ -274,7 +287,7 @@ talosctl -n <node-ip> reset --system-labels-to-wipe STATE,EPHEMERAL \
 talosctl apply-config -n <node-ip> -f <controlplane|worker>.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml \
   --config-patch @patches/cilium.yaml \
-  --config-patch @patches/var-mnt-writable.yaml \
+  --config-patch @patches/kernel-args.yaml \
   --insecure
 ```
 

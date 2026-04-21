@@ -5,23 +5,17 @@ metadata:
   namespace: ingress-nginx
 spec:
   interval: 5m
-  dependsOn:
-    - name: metallb
-      namespace: metallb-system
   chart:
     spec:
       chart: ingress-nginx
-      version: "4.15.x"
+      version: 4.12.1
       sourceRef:
         kind: HelmRepository
         name: ingress-nginx
-        namespace: ingress-nginx
       interval: 1h
   values:
     controller:
       service:
         type: LoadBalancer
-        externalTrafficPolicy: Cluster
-      config:
-        use-forwarded-headers: "true"
-        compute-full-forwarded-for: "true"
+        annotations:
+          metallb.universe.tf/address-pool: homelab-pool

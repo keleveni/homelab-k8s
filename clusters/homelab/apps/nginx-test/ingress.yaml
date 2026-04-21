@@ -1,24 +1,23 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: vaultwarden
-  namespace: vaultwarden
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: "128m"
+  name: nginx
+  namespace: nginx-test
+
 spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - vault.keleveni.com
-      secretName: cloudflare-origin-tls
+        - nginx.keleveni.com
+      secretName: nginx-tls
   rules:
-    - host: vault.keleveni.com
+    - host: nginx.keleveni.com
       http:
         paths:
           - path: /
             pathType: Prefix
             backend:
               service:
-                name: vaultwarden
+                name: nginx
                 port:
                   number: 80

@@ -1,7 +1,7 @@
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:
-  name: default-pool
+  name: homelab-pool
   namespace: metallb-system
 spec:
   addresses:
