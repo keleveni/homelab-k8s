@@ -17,7 +17,7 @@ spec:
     nodePathMap:
       - node: DEFAULT_PATH_FOR_NON_LISTED_NODES
         paths:
-          - /var/mnt/local-path-provisioner
+          - /opt/local-path-provisioner
     storageClass:
       name: local-path
       reclaimPolicy: Delete
