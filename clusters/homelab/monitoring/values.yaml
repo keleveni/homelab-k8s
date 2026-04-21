@@ -33,6 +33,10 @@ clusterMetrics:
     enabled: false
   kepler:
     enabled: false
+  # Talos kernel は hung_task_detect_count を export しないため kernel_hung を無効化
+  node-exporter:
+    extraArgs:
+      - --no-collector.kernel_hung
 
 clusterEvents:
   enabled: true
