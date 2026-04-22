@@ -7,12 +7,11 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-body-size: "128m"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-send-timeout: "3600"
+    # Cloudflare Tunnel 経由では外部 TLS は Cloudflare 側で終端済みで、
+    # cloudflared → ingress 間は内部 HTTP。HTTPS redirect は不要。
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
 spec:
   ingressClassName: nginx
-  tls:
-    - hosts:
-        - vault.keleveni.com
-      secretName: cloudflare-origin-tls
   rules:
     - host: vault.keleveni.com
       http:

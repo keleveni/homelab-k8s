@@ -16,6 +16,4 @@ spec:
   values:
     controller:
       service:
-        type: LoadBalancer
-        annotations:
-          metallb.universe.tf/address-pool: homelab-pool
+        type: ClusterIP
