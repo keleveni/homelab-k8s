@@ -34,9 +34,16 @@ clusterMetrics:
   kepler:
     enabled: false
   # Talos kernel は hung_task_detect_count を export しないため kernel_hung を無効化
+  # + default allowlist に無い RPi5 温度/電圧監視メトリクスを include 追加
   node-exporter:
     extraArgs:
       - --no-collector.kernel_hung
+    metricsTuning:
+      includeMetrics:
+        - node_hwmon_temp_celsius
+        - node_hwmon_sensor_label
+        - node_thermal_zone_temp
+        - node_hwmon_in_lcrit_alarm_volts
 
 clusterEvents:
   enabled: true
