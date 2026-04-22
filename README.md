@@ -17,156 +17,125 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 | OS | Talos Linux v1.12.6 |
 | Kubernetes | v1.35.2 |
 | Container Runtime | containerd 2.1.6 |
-| CNI | Cilium (kube-proxy replacement + Hubble) |
-| Storage | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
-| GitOps | Flux v2 (prune enabled) |
+| CNI | Cilium 1.19.3 (kube-proxy replacement) |
+| Storage (system) | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
+| Storage (PV) | local-path-provisioner (`/opt/local-path-provisioner`) |
+| Deployment | `helm install` 直実行 (Flux 未導入、repo は HelmRelease YAML を将来用に保持) |
 
 ## Network & Access
 
 | Layer | Component |
 |-------|-----------|
-| Load Balancer | MetalLB (L2 mode, 192.168.1.200-210) |
-| Ingress | ingress-nginx (LoadBalancer via MetalLB) |
-| TLS | Cloudflare Origin certificate (15-year, cert-manager 不要) |
-| WAN DNS | Cloudflare DNS (proxied) + cloudflare-ddns (A record auto-update) |
-| DDoS / WAF | Cloudflare proxy (orange cloud) |
+| External ingress | **Cloudflare Tunnel** (cloudflared, outbound QUIC、inbound ポート開放不要) |
+| In-cluster routing | ingress-nginx (Service: ClusterIP) |
+| DNS | Cloudflare DNS (proxied) |
+| DDoS / WAF / TLS | Cloudflare edge (Universal SSL、Origin cert 不要) |
 
 ## Services
 
 | Service | URL | Namespace |
 |---------|-----|-----------|
-| Grafana | `https://grafana.keleveni.com` | monitoring |
 | Vaultwarden | `https://vault.keleveni.com` | vaultwarden |
-| Hubble UI | `https://hubble.keleveni.com` | cilium |
-| Prometheus | ClusterIP (internal) | monitoring |
+| Grafana | Grafana Cloud (外部、self-host なし) | — |
 
 ## Traffic Flow
-
-外部・LAN ともに Cloudflare プロキシ経由で同一ドメインでアクセス可能（ヘアピン NAT はポートフォワードで解決済み）。
 
 ```mermaid
 graph LR
   Client[Client<br>LAN / Internet] --> CF[Cloudflare Edge<br>DDoS + WAF + TLS]
-  CF --> WAN[Public IP<br>Dynamic DNS]
-  WAN --> RT[Router<br>TCP 443 DNAT]
-  RT --> ML[MetalLB<br>192.168.1.200]
+  CF -- QUIC tunnel --> CFD[cloudflared Pod<br>2 replicas]
   subgraph K8s Cluster
-    ML --> NG[ingress-nginx<br>Origin cert TLS]
-    NG --> GF[Grafana]
+    CFD --> NG[ingress-nginx<br>ClusterIP]
     NG --> VW[Vaultwarden]
-    PM[Prometheus] -.-> GF
-    NE[node-exporter<br>× 3 nodes] -.-> PM
   end
 ```
 
-## GitOps (Flux)
+Cloudflare Tunnel が outbound 接続で両側をつなぐため、**ルーターの port forward、public IP、DDNS、MetalLB は不要**。LAN 内クライアントも同じ URL でアクセスでき、DNS 解決は Cloudflare edge IP を返すので経路は `Client → CF → Tunnel → cluster`（一度 internet に出て戻る）。
 
-```mermaid
-graph LR
-  GH[GitHub<br>homelab-k8s] -- poll --> FX[Flux]
-  subgraph K8s Cluster
-    FX -- deploy --> HR[HelmReleases]
-    FX -- deploy --> KS[Kustomizations]
-  end
-```
+## Deployment
 
-Flux Kustomization の依存関係:
+現状はリポジトリから `kubectl apply -k` + `helm install` を手動実行。将来 Flux 導入するなら `clusters/homelab/*/helmrelease.yaml` がそのまま使える構造。
 
-```
-flux-system (main)
-├── metallb          ← HelmRelease
-├── metallb-config   ← IPAddressPool / L2Advertisement (dependsOn: flux-system)
-├── ingress-nginx    ← HelmRelease (dependsOn: metallb)
-├── cloudflare-ddns  ← Deployment
-├── monitoring       ← HelmRelease (dependsOn: ingress-nginx)
-└── vaultwarden      ← Deployment + Ingress
+適用順:
+
+```bash
+# 1) Cilium (kustomization 経由、HelmRelease YAML は現状適用してない)
+helm install cilium cilium/cilium -n kube-system --version 1.19.3 \
+  --set kubeProxyReplacement=true --set k8sServiceHost=127.0.0.1 --set k8sServicePort=7445
+
+# 2) ingress-nginx (ClusterIP)
+helm install ingress-nginx ingress-nginx/ingress-nginx \
+  -n ingress-nginx --create-namespace --version 4.12.1 \
+  --set controller.service.type=ClusterIP
+
+# 3) local-path-provisioner
+helm install local-path-provisioner kir4h/local-path-provisioner \
+  -n local-path-storage --create-namespace --version 0.0.35 \
+  -f clusters/homelab/local-path-storage/values.yaml   # HelmRelease.spec.values を values.yaml に切り出して使う
+
+# 4) Grafana Cloud k8s-monitoring
+helm install grafana-k8s-monitoring grafana/k8s-monitoring \
+  -n monitoring --create-namespace --version 3.8.6 \
+  -f clusters/homelab/monitoring/values.yaml
+
+# 5) apps 群
+kubectl apply -k clusters/homelab/apps/cloudflared/
+kubectl apply -k clusters/homelab/apps/vaultwarden/
 ```
 
 ## Secrets (Git 管理外)
 
-以下は手動で作成が必要:
+### 1. cloudflared-token
 
-### 1. Cloudflare Origin certificate
-
-Cloudflare Dashboard → SSL/TLS → Origin Server → Create Certificate (`*.keleveni.com`)
+Cloudflare Zero Trust → Networks → Tunnels で Tunnel 作成 → Token 発行：
 
 ```bash
-kubectl create secret tls cloudflare-origin-tls -n monitoring \
-  --cert=origin.pem --key=origin.key
-kubectl create secret tls cloudflare-origin-tls -n vaultwarden \
-  --cert=origin.pem --key=origin.key
-kubectl create secret tls cloudflare-origin-tls -n cilium \
-  --cert=origin.pem --key=origin.key
+kubectl create ns cloudflared
+read -s TOKEN && \
+  kubectl -n cloudflared create secret generic cloudflared-token \
+    --from-literal=token="$TOKEN" && unset TOKEN
 ```
 
-Hubble UI Ingress (`hubble.keleveni.com`) を使う場合は、Cloudflare DNS に `hubble` の CNAME（Tunnel 等）を追加。Hubble UI は組み込み認証を持たないため、**basic-auth Secret (下記) は必須**。可能なら Cloudflare Access も前段に置くと二重化できる。
+Public Hostname 登録 (Cloudflare Dashboard UI):
+- `vault.keleveni.com` → `http://ingress-nginx-controller.ingress-nginx.svc.cluster.local:80`
 
-### 2. cloudflare-ddns API token
+### 2. Vaultwarden admin token
 
-Cloudflare Dashboard → API Token → Zone DNS Edit
+argon2 ハッシュ化推奨 (`brew install argon2`)。
 
 ```bash
-kubectl create secret generic cloudflare-ddns -n cloudflare-ddns \
-  --from-literal=api-key='YOUR_CLOUDFLARE_API_TOKEN'
+kubectl create ns vaultwarden
+PLAIN=$(openssl rand -base64 48)
+SALT=$(openssl rand -base64 32)
+HASH=$(printf '%s' "$PLAIN" | argon2 "$SALT" -e -id -k 65540 -t 3 -p 4)
+kubectl -n vaultwarden create secret generic vaultwarden-admin \
+  --from-literal=admin-token="$HASH"
+echo "/admin 用 PLAIN token (1Password 等へ保管): $PLAIN"
 ```
 
-### 3. Grafana admin password
+### 3. Grafana Cloud credentials
+
+Grafana Cloud → Connections → Kubernetes Integration のウィザードで生成した 4 値を 1 Secret に：
 
 ```bash
-kubectl create secret generic grafana-admin -n monitoring \
-  --from-literal=admin-user=admin \
-  --from-literal=admin-password='YOUR_PASSWORD'
-```
-
-### 4. Hubble UI basic-auth
-
-Hubble UI は認証機構を持たないため Ingress 側で basic-auth をかける。`htpasswd` で Secret を作成:
-
-```bash
-htpasswd -c /tmp/hubble-ui.htpasswd USERNAME        # パスワード対話入力
-kubectl create secret generic hubble-ui-basic-auth -n cilium \
-  --from-file=auth=/tmp/hubble-ui.htpasswd
-rm /tmp/hubble-ui.htpasswd
-```
-
-### 5. Vaultwarden admin token
-
-```bash
-kubectl create secret generic vaultwarden-admin -n vaultwarden \
-  --from-literal=admin-token='YOUR_ADMIN_TOKEN'
-```
-
-### 6. Grafana Cloud credentials (k8s-monitoring)
-
-Grafana Cloud の Kubernetes Integration ウィザードで生成した metrics / logs 用トークンと
-instance ID を 1 つの Secret にまとめて保管。`clusters/homelab/monitoring/values.yaml` の
-`destinations[].secret` から参照される。
-
-```bash
-kubectl create namespace monitoring
-kubectl create secret generic grafana-cloud-credentials -n monitoring \
+kubectl create ns monitoring
+kubectl -n monitoring create secret generic grafana-cloud-credentials \
   --from-literal=metrics-username='YOUR_METRICS_INSTANCE_ID' \
   --from-literal=metrics-password='YOUR_METRICS_TOKEN' \
   --from-literal=logs-username='YOUR_LOGS_INSTANCE_ID' \
   --from-literal=logs-password='YOUR_LOGS_TOKEN'
 ```
 
-同じトークンで metrics/logs 両方書けるなら `metrics-password` と `logs-password` に同値を入れる。
-
-## Router Settings
-
-| Setting | Value |
-|---------|-------|
-| Port Forward | WAN TCP 443 → 192.168.1.200 |
-
 ## Prerequisites
 
 - Raspberry Pi 5 × 3
-- SD card × 3
-- NVMe SSD × 3
+- SD card × 3 (boot 用)
+- NVMe SSD × 3 (データ用、EPHEMERAL + PV)
 - [talosctl](https://www.talos.dev/latest/introduction/getting-started/#talosctl)
-- kubectl
-- Cloudflare account (domain managed)
+- kubectl / helm
+- Cloudflare account (domain managed + Zero Trust Tunnel)
+
+**重要**: Talos の SBC イメージ特性で EPHEMERAL の配置先に注意が必要。詳細は [Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33) 参照。
 
 ## Talos image (Image Factory)
 
@@ -181,7 +150,7 @@ RPi5 向け Talos イメージは [Image Factory](https://factory.talos.dev) で
     https://factory.talos.dev/image/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4/v1.12.6/metal-arm64.raw.xz
   ```
   注意: ブラウザの「ページを保存」ではなく必ず**リンク保存** or `curl` で取得する (HTML を保存すると 13KB の壊れたファイルになる)
-- **SD 焼き込み**:
+- **SD 焼き込み** (mac の例):
   ```bash
   diskutil unmountDisk /dev/diskN
   xz -dc talos-arm64-rpi5-v1.12.6.raw.xz | sudo dd of=/dev/rdiskN bs=4m status=progress
@@ -216,35 +185,23 @@ talosctl config endpoint 192.168.1.100
 talosctl config node 192.168.1.100
 ```
 
-### 4. config apply (各ノードがメンテナンスモードで起動している状態で)
+### 4. config apply (メンテナンスモード起動中に)
 
-`patches/` 以下を全部 apply する必要がある:
+`patches/` の 3 つは全部必須:
 
-- `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化)
-- `cilium.yaml` — デフォルト CNI 無効化 + kube-proxy 無効化 (Cilium が肩代わり)
-- `kernel-args.yaml` — **`pcie_aspm=off` を追加** (ASPM L1 復帰失敗で CP が瞬死する問題の回避、Issue #22)。`grubUseUKICmdline: false` も同時指定しないと UKI 側 cmdline が優先され args が効かない
+- `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化、[Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33))
+- `cilium.yaml` — デフォルト CNI / kube-proxy 無効化
+- `kernel-args.yaml` — `pcie_aspm=off` + `grubUseUKICmdline: false` (CP 瞬死回避、Issue #22)
 
 ```bash
-# Control Plane
-talosctl apply-config -n 192.168.1.100 -f controlplane.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml \
-  --config-patch @patches/cilium.yaml \
-  --config-patch @patches/kernel-args.yaml \
-  --insecure
-
-# Worker 1
-talosctl apply-config -n 192.168.1.101 -f worker.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml \
-  --config-patch @patches/cilium.yaml \
-  --config-patch @patches/kernel-args.yaml \
-  --insecure
-
-# Worker 2
-talosctl apply-config -n 192.168.1.102 -f worker.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml \
-  --config-patch @patches/cilium.yaml \
-  --config-patch @patches/kernel-args.yaml \
-  --insecure
+for ip in 192.168.1.100 192.168.1.101 192.168.1.102; do
+  cfg=$([ "$ip" = "192.168.1.100" ] && echo controlplane.yaml || echo worker.yaml)
+  talosctl apply-config -n $ip -f $cfg \
+    --config-patch @patches/volume-ephemeral-nvme.yaml \
+    --config-patch @patches/cilium.yaml \
+    --config-patch @patches/kernel-args.yaml \
+    --insecure
+done
 ```
 
 ### 5. bootstrap (初回のみ、CP で実行)
@@ -262,8 +219,7 @@ talosctl -n 192.168.1.100 kubeconfig --force
 ### 7. Worker ノードにロールラベルを付与
 
 ```bash
-# hostname は talosctl gen で自動生成された UID ベース (e.g. talos-xxx-xxx)
-kubectl get nodes
+kubectl get nodes                                         # 自動生成 hostname 確認
 kubectl label node <worker-1-hostname> node-role.kubernetes.io/worker=
 kubectl label node <worker-2-hostname> node-role.kubernetes.io/worker=
 ```
@@ -278,7 +234,7 @@ talosctl -n 192.168.1.100 service etcd
 
 ### ノードの再セットアップ
 
-SD カード入れ替えなどで再セットアップする場合:
+SD カード入れ替え or 完全クリーン化：
 
 ```bash
 talosctl -n <node-ip> reset --system-labels-to-wipe STATE,EPHEMERAL \
@@ -291,76 +247,13 @@ talosctl apply-config -n <node-ip> -f <controlplane|worker>.yaml \
   --insecure
 ```
 
-### SD 焼き直しだけで復旧する場合の挙動 (2026-04-18 の経験)
+SD 焼き直しだけで etcd データ温存で復旧する手順と挙動は [Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33) に記録。
 
-3台全部 SD を焼き直して config apply しても、**NVMe 上の EPHEMERAL は残ったまま**なので etcd データ (cluster state、node secrets、Flux 状態、PV ディレクトリ) は全部保持される。
+## Incidents / Troubleshooting
 
-- `talosctl bootstrap` は "etcd data directory is not empty" (AlreadyExists) エラーを返すが**これは正常**。既存 data でそのまま etcd が起動する
-- secrets.yaml が同じ = CA が同じ なので、新しく焼いた SD + 既存 etcd で矛盾なく接続できる
-- machine UID は SD 焼き直しで再生成されるため、新しい hostname (`talos-xxx-xxx`) で登録される。**古い node エントリが NotReady のゴーストとして残る**ので手動削除が必要:
-  ```bash
-  kubectl get nodes   # 古い hostname を確認
-  kubectl delete node <old-hostname> ...
-  ```
-- 完全クリーンに戻したい場合は、SD に加えて NVMe も `reset --system-labels-to-wipe STATE,EPHEMERAL` で消すか、`wipefs` 等で物理 wipe する
+過去のインシデントと学びは `docs/incidents/` と GitHub Issues に記録：
 
----
-
-## Troubleshooting: RPi5 + Talos で etcd が不安定になる問題
-
-### 症状
-
-- etcd のヘルスチェックが 1〜2 分おきに OK/Fail を繰り返す (flapping)
-- kube-controller-manager / kube-scheduler が CrashLoopBackOff
-- ManifestApplyController が etcd タイムアウトで RBAC マニフェストを適用できない
-- kubelet が Authorization error でノード登録できない
-- 最悪の場合、kube-apiserver のプロセスが D (disk sleep) でハング
-
-### 根本原因
-
-**RPi5 の SBC イメージ (dd) では `machine.install.disk` の設定が無視される。**
-
-Talos は SD カードに `dd` で焼いた時点で「インストール済み」と判断し、SD カードをシステムディスクとして使い続ける。`install-disk: /dev/nvme0n1` を指定しても、EPHEMERAL パーティション（etcd データ、コンテナイメージ）は SD カード上に作成される。
-
-SD カードの I/O 性能が低いため etcd の fsync がタイムアウトし、ヘルスチェックが flapping → RBAC が適用できない → API サーバーが認証を通さない、という連鎖的な障害が発生する。
-
-### 解決策: VolumeConfig で EPHEMERAL を NVMe に配置
-
-`patches/volume-ephemeral-nvme.yaml`:
-
-```yaml
-apiVersion: v1alpha1
-kind: VolumeConfig
-name: EPHEMERAL
-provisioning:
-  diskSelector:
-    match: disk.transport == 'nvme' && !system_disk
-  grow: true
-  minSize: 2GiB
-```
-
-適用後の確認:
-
-```bash
-talosctl -n <node> get discoveredvolumes | grep EPHEMERAL
-# → nvme0n1pX  EPHEMERAL
-
-talosctl -n <node> mounts | grep /var
-# → /dev/nvme0n1pX  /var
-```
-
-### 結果
-
-| 項目 | 変更前 (SD カード) | 変更後 (NVMe) |
-|------|-------------------|--------------|
-| EPHEMERAL の場所 | mmcblk0 (SD) | nvme0n1 (NVMe) |
-| etcd flapping | 1〜2分おきに OK/Fail | なし |
-| SD カードの速度要件 | 高性能必須 | 低速でも OK |
-| EPHEMERAL 容量 | 62 GB | 254 GB |
-
-### 注意事項
-
-- `talosctl reset` (通常) は SD カードのブートイメージを破損する。**必ず `--system-labels-to-wipe STATE,EPHEMERAL`** を使うこと
-- SBC イメージ (dd) では `machine.install.disk` は効果がない。NVMe を使うには VolumeConfig が必須
-- VolumeConfig は EPHEMERAL が未作成の状態でのみ適用される。既存の EPHEMERAL がある場合は reset が必要
-- `secrets.yaml` は一度生成したら再生成しない
+- [#22](https://github.com/kodaikumatani/homelab-k8s/issues/22) PCIe ASPM L1 復帰失敗による CP 瞬死 → `pcie_aspm=off`
+- [#33](https://github.com/kodaikumatani/homelab-k8s/issues/33) Talos SBC イメージの EPHEMERAL 配置と SD/NVMe 分割の理由
+- `docs/incidents/2026-04-17-*` Prometheus subPath + overlay バグ
+- `docs/incidents/2026-04-18-node101-network-isolation.md` 100Mbps ハブ起因の帯域飽和
