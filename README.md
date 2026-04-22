@@ -42,10 +42,10 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 
 ```mermaid
 graph LR
-  Client[Client<br>LAN / Internet] --> CF[Cloudflare Edge<br>DDoS + WAF + TLS]
-  CF -- QUIC tunnel --> CFD[cloudflared Pod<br>2 replicas]
-  subgraph K8s Cluster
-    CFD --> NG[ingress-nginx<br>ClusterIP]
+  Client[Client<br/>LAN / Internet] --> CF[Cloudflare Edge<br/>DDoS + WAF + TLS]
+  CF -->|QUIC tunnel| CFD[cloudflared Pod<br/>2 replicas]
+  subgraph K8s[K8s Cluster]
+    CFD --> NG[ingress-nginx<br/>ClusterIP]
     NG --> VW[Vaultwarden]
   end
 ```
