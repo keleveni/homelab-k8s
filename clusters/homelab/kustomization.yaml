@@ -5,4 +5,5 @@ resources:
   - ingress-nginx
   - local-path-storage
   - apps/cloudflared
+  - apps/fan-control
   - apps/vaultwarden

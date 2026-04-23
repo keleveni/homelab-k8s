@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fan-control
+  namespace: fan-control
+  labels:
+    app: fan-control
+spec:
+  selector:
+    matchLabels:
+      app: fan-control
+  template:
+    metadata:
+      labels:
+        app: fan-control
+    spec:
+      hostNetwork: false
+      # RPi5 (arm64 + Pi 専用 RP1 PCIe デバイス) 以外では意味なし
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      # CP にも worker にも走らせたいので tolerations を広げる
+      tolerations:
+        - operator: Exists
+      priorityClassName: system-node-critical
+      containers:
+        - name: fan-control
+          image: python:3.12-slim
+          command:
+            - python3
+            - -u
+            - /scripts/fan.py
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: sys
+              mountPath: /host-sys
+            - name: scripts
+              mountPath: /scripts
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              memory: 64Mi
+      volumes:
+        - name: sys
+          hostPath:
+            path: /sys
+        - name: scripts
+          configMap:
+            name: fan-control-script

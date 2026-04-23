@@ -1,0 +1,111 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fan-control-script
+  namespace: fan-control
+data:
+  fan.py: |
+    # RPi5 + Talos の pwm-rp1 ドライバ不在を回避する温度連動 fan 制御 daemon
+    # serialx/d3213768026b15222ec8b86d92c06819 の PWM 書き込みロジックを
+    # ループ化 + 温度連動カーブ化したもの
+    import os, mmap, struct, sys, time
+
+    # fan curve: (温度 °C ↑, duty %)
+    # Pi5 throttle 開始 85°C なのでそれまでに最大回転に持っていく
+    CURVE = [
+        (50, 0),
+        (60, 30),
+        (70, 60),
+        (78, 85),
+        (85, 100),
+    ]
+    INTERVAL_SEC = 30
+    PCIE_BAR = "/host-sys/bus/pci/devices/0002:01:00.0/resource1"
+    TEMP_FILE = "/host-sys/class/thermal/thermal_zone0/temp"
+
+    fd = os.open(PCIE_BAR, os.O_RDWR | os.O_SYNC)
+    mm = mmap.mmap(fd, length=0x100000, flags=mmap.MAP_SHARED,
+                   prot=mmap.PROT_READ | mmap.PROT_WRITE)
+
+    def read32(off):
+        return struct.unpack_from("<I", mm, off)[0]
+
+    def write32(off, val):
+        struct.pack_into("<I", mm, off, val)
+
+    # ----- clock / GPIO / PWM channel 初期化 (一度だけ) -----
+    CLK_PWM1_CTRL     = 0x18084
+    CLK_PWM1_DIV_INT  = 0x18088
+    CLK_PWM1_DIV_FRAC = 0x1808c
+    CLK_PWM1_SEL      = 0x18090
+    CLK_CTRL_ENABLE   = 1 << 11
+    AUXSRC_XOSC       = 2
+
+    c = read32(CLK_PWM1_CTRL)
+    write32(CLK_PWM1_CTRL, c & ~CLK_CTRL_ENABLE)
+    write32(CLK_PWM1_DIV_INT, 1)
+    write32(CLK_PWM1_DIV_FRAC, 0)
+    c = read32(CLK_PWM1_CTRL)
+    c &= ~0x3E1
+    c |= (AUXSRC_XOSC << 5) | 1 | CLK_CTRL_ENABLE
+    write32(CLK_PWM1_CTRL, c)
+    write32(CLK_PWM1_SEL, 1 << 1)
+
+    GPIO45_CTRL = 0xd0000 + 0x8000 + 11 * 8 + 4
+    g = read32(GPIO45_CTRL)
+    if (g & 0x1f) != 0:
+        write32(GPIO45_CTRL, (g & ~0x1f) | 0)
+
+    PWM1       = 0x9c000
+    CH         = 3
+    GLOB_CTRL  = PWM1 + 0x000
+    CHAN_CTRL  = PWM1 + 0x014 + CH * 16
+    RANGE_REG  = PWM1 + 0x018 + CH * 16
+    DUTY_REG   = PWM1 + 0x020 + CH * 16
+    RANGE_TICKS = 41566 // 20
+
+    # CHAN_CTRL = FIFO_POP_MASK | POLARITY_INV | M/S_MODE
+    write32(CHAN_CTRL, 0x109)
+    write32(RANGE_REG, RANGE_TICKS)
+    # 起動時は 0% (inverted なので duty=0 → 出力 LOW → fan off)
+    write32(DUTY_REG, 0)
+    g = read32(GLOB_CTRL)
+    g |= (1 << CH)
+    write32(GLOB_CTRL, g)
+    g |= (1 << 31)
+    write32(GLOB_CTRL, g)
+
+    print(f"[init] PWM1 ready, RANGE={RANGE_TICKS}, curve={CURVE}", flush=True)
+
+    # ----- loop -----
+    def curve_duty(temp_c):
+        duty = 0
+        for t, d in CURVE:
+            if temp_c >= t:
+                duty = d
+        return duty
+
+    def set_duty(pct):
+        pct = max(0, min(100, pct))
+        ticks = RANGE_TICKS * pct // 100
+        write32(DUTY_REG, ticks)
+        # trigger update
+        g = read32(GLOB_CTRL)
+        write32(GLOB_CTRL, g | (1 << 31))
+
+    last_duty = 0
+    while True:
+        try:
+            with open(TEMP_FILE) as f:
+                temp = int(f.read().strip()) / 1000
+            duty = curve_duty(temp)
+            if duty != last_duty:
+                set_duty(duty)
+                print(f"[update] T={temp:.1f}C duty={last_duty}% -> {duty}%", flush=True)
+                last_duty = duty
+            else:
+                # every ~10 min log heartbeat
+                pass
+        except Exception as e:
+            print(f"[error] {e}", flush=True)
+        time.sleep(INTERVAL_SEC)
