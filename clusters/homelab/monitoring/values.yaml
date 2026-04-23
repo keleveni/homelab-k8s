@@ -63,7 +63,23 @@ integrations:
 
 alloy-metrics:
   enabled: true
+  # 2 replicas + clustering で片ノード失っても push 継続 (HA)
+  # 2 worker に 1 つずつ pod 分散 (podAntiAffinity requiredDuringScheduling)
+  controller:
+    replicas: 2
+    affinity:
+      podAntiAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          - labelSelector:
+              matchExpressions:
+                - key: app.kubernetes.io/name
+                  operator: In
+                  values:
+                    - alloy-metrics
+            topologyKey: kubernetes.io/hostname
   alloy:
+    clustering:
+      enabled: true
     resources:
       requests:
         cpu: 100m
