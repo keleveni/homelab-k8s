@@ -19,6 +19,28 @@ spec:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+      initContainers:
+        # rsa_key.pem を起動のたび Secret から /data にコピー。
+        # emptyDir なので Pod 再作成時に再配置される。
+        - name: init-rsa-key
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - |
+              cp /secret/rsa_key.pem /data/rsa_key.pem
+              chmod 600 /data/rsa_key.pem
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: rsa-key
+              mountPath: /secret
+              readOnly: true
       containers:
         - name: vaultwarden
           # docker.io/vaultwarden/server:1.35.7 (multi-arch manifest, pinned)
@@ -42,6 +64,12 @@ spec:
                 secretKeyRef:
                   name: vaultwarden-admin
                   key: admin-token
+            # DB を Neon (Postgres) に外出し、Pod は stateless 化
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: vaultwarden-db-url
+                  key: DATABASE_URL
           volumeMounts:
             - name: data
               mountPath: /data
@@ -64,6 +92,12 @@ spec:
             limits:
               memory: 512Mi
       volumes:
+        # attachments / icon_cache / tmp 用の一時領域。Pod 再作成時に揮発するが
+        # 画像キャッシュ等のみなので影響軽微。attachments 使う場合は後で PVC 復活。
         - name: data
-          persistentVolumeClaim:
-            claimName: vaultwarden-data
+          emptyDir:
+            sizeLimit: 500Mi
+        - name: rsa-key
+          secret:
+            secretName: vaultwarden-rsa-key
+            defaultMode: 0400
