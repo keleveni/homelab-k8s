@@ -1,0 +1,88 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: fluent-bit
+  namespace: logging
+  labels:
+    app: fluent-bit
+spec:
+  selector:
+    matchLabels:
+      app: fluent-bit
+  template:
+    metadata:
+      labels:
+        app: fluent-bit
+    spec:
+      # Talos kernel/サービスが host 側から 127.0.0.1:6514 に接続するため
+      # Pod network 経由ではなく hostNetwork を使う
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # CP にも Worker にも走らせたい (CP 自身のログも拾う)
+      tolerations:
+        - operator: Exists
+      priorityClassName: system-node-critical
+      containers:
+        - name: fluent-bit
+          image: cr.fluentbit.io/fluent/fluent-bit:3.2.5
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: LOKI_USER
+              valueFrom:
+                secretKeyRef:
+                  name: fluent-bit-loki-credentials
+                  key: username
+            - name: LOKI_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: fluent-bit-loki-credentials
+                  key: password
+          ports:
+            - name: talos-syslog
+              containerPort: 6514
+              hostPort: 6514
+              protocol: TCP
+            - name: metrics
+              containerPort: 2020
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+                # fluent-bit は NET_BIND_SERVICE 要らない (6514 > 1024)
+          volumeMounts:
+            - name: config
+              mountPath: /fluent-bit/etc
+              readOnly: true
+            - name: buffer
+              mountPath: /var/log/fluent-bit-buffer
+          readinessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/v1/health
+              port: metrics
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+      volumes:
+        - name: config
+          configMap:
+            name: fluent-bit-config
+        - name: buffer
+          emptyDir:
+            sizeLimit: 100Mi

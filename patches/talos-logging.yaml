@@ -1,0 +1,13 @@
+# 各 node の Talos kernel / サービスログ (syslog) を
+# 同じ node 上で走る fluent-bit DaemonSet (hostPort 6514) に転送する。
+# DaemonSet は hostNetwork=true で 127.0.0.1:6514 を listen、
+# fluent-bit が Grafana Cloud Loki へ push する。
+#
+# 目的: node が急死しても、直前の kernel log (panic, NVMe error 等) が
+# Cloud 側に残ってデバッグ可能になる。ローカル buffer flush 1 秒なので
+# 最大 1-2 秒分の窓が失われるだけ。
+machine:
+  logging:
+    destinations:
+      - endpoint: tcp://127.0.0.1:6514
+        format: json_lines

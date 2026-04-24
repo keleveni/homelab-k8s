@@ -126,6 +126,41 @@ kubectl -n monitoring create secret generic grafana-cloud-credentials \
   --from-literal=logs-password='YOUR_LOGS_TOKEN'
 ```
 
+### 4. fluent-bit (logging) Loki credentials
+
+Talos syslog を Grafana Cloud Loki に push する fluent-bit 用。`logs-username` /
+`logs-password` と同値でも良い（同 Loki instance）。
+
+```bash
+kubectl create ns logging
+kubectl -n logging create secret generic fluent-bit-loki-credentials \
+  --from-literal=username='YOUR_LOGS_INSTANCE_ID' \
+  --from-literal=password='YOUR_LOGS_TOKEN'
+```
+
+### 5. Vaultwarden database URL (Neon Postgres)
+
+Vaultwarden は Neon (外部 Postgres) を DB として使用、local PV に依存しない HA 構成。
+
+```bash
+kubectl create ns vaultwarden
+read -s DB_URL   # Neon dashboard の connection string (postgresql://user:pw@...)
+kubectl -n vaultwarden create secret generic vaultwarden-db-url \
+  --from-literal=DATABASE_URL="$DB_URL"
+unset DB_URL
+```
+
+### 6. Vaultwarden rsa_key
+
+Vaultwarden のアカウント秘密鍵。**失うと vault 復号不可**なので暗号化バックアップ推奨。
+
+```bash
+# rsa_key.pem は初回起動時に /data に自動生成される。
+# 永続化のため Secret 化して initContainer で復元する設計。
+kubectl -n vaultwarden create secret generic vaultwarden-rsa-key \
+  --from-file=rsa_key.pem=/path/to/rsa_key.pem
+```
+
 ## Prerequisites
 
 - Raspberry Pi 5 × 3
@@ -187,11 +222,12 @@ talosctl config node 192.168.1.100
 
 ### 4. config apply (メンテナンスモード起動中に)
 
-`patches/` の 3 つは全部必須:
+`patches/` の 4 つは全部必須:
 
 - `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化、[Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33))
 - `cilium.yaml` — デフォルト CNI / kube-proxy 無効化
 - `kernel-args.yaml` — `pcie_aspm=off` + `grubUseUKICmdline: false` (CP 瞬死回避、Issue #22)
+- `talos-logging.yaml` — Talos syslog を同一 node の fluent-bit (hostPort 6514) へ転送、Grafana Cloud Loki で保全
 
 ```bash
 for ip in 192.168.1.100 192.168.1.101 192.168.1.102; do
@@ -200,6 +236,7 @@ for ip in 192.168.1.100 192.168.1.101 192.168.1.102; do
     --config-patch @patches/volume-ephemeral-nvme.yaml \
     --config-patch @patches/cilium.yaml \
     --config-patch @patches/kernel-args.yaml \
+    --config-patch @patches/talos-logging.yaml \
     --insecure
 done
 ```
@@ -244,6 +281,7 @@ talosctl apply-config -n <node-ip> -f <controlplane|worker>.yaml \
   --config-patch @patches/volume-ephemeral-nvme.yaml \
   --config-patch @patches/cilium.yaml \
   --config-patch @patches/kernel-args.yaml \
+  --config-patch @patches/talos-logging.yaml \
   --insecure
 ```
 

@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: logging
+resources:
+  - namespace.yaml
+  - daemonset.yaml
+configMapGenerator:
+  - name: fluent-bit-config
+    files:
+      - conf/fluent-bit.conf
+      - conf/parsers.conf
+    options:
+      disableNameSuffixHash: true
