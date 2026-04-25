@@ -1,0 +1,61 @@
+# NixOS Hosts
+
+This directory manages non-Kubernetes hosts in the homelab.
+
+## NAS
+
+The NAS currently boots from a SATA SSD in legacy BIOS mode. The NVMe disk is
+reserved for later NAS data storage.
+
+Copy the generated hardware configuration from the NAS before rebuilding from
+this repository:
+
+```bash
+scp keleveni@nas:/etc/nixos/hardware-configuration.nix nixos/hosts/nas/
+```
+
+Then clone or copy this repository on the NAS and switch from the checkout:
+
+```bash
+sudo nixos-rebuild switch -I nixos-config=$PWD/nixos/hosts/nas/configuration.nix
+```
+
+If DNS is not ready yet, use the NAS IP address instead of `nas` for `scp`.
+
+To temporarily copy the repository config into `/etc/nixos`, preserve the
+directory layout so relative imports keep working:
+
+```bash
+sudo mkdir -p /etc/nixos/repo
+sudo cp -r nixos /etc/nixos/repo/
+sudo nixos-rebuild switch -I nixos-config=/etc/nixos/repo/nixos/hosts/nas/configuration.nix
+```
+
+### Data Disk
+
+The NVMe data disk is mounted by label:
+
+```text
+/dev/disk/by-label/nas-data -> /srv/nas
+```
+
+Before enabling it on a fresh disk, confirm the target device:
+
+```bash
+lsblk -f
+```
+
+If the NVMe disk can be wiped, create one ext4 data partition:
+
+```bash
+sudo parted /dev/nvme0n1 -- mklabel gpt
+sudo parted /dev/nvme0n1 -- mkpart primary ext4 1MiB 100%
+sudo mkfs.ext4 -L nas-data /dev/nvme0n1p1
+```
+
+Then apply the NixOS configuration:
+
+```bash
+sudo nixos-rebuild switch -I nixos-config=$PWD/nixos/hosts/nas/configuration.nix
+findmnt /srv/nas
+```
