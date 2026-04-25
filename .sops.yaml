@@ -1,0 +1,4 @@
+creation_rules:
+  - path_regex: clusters/.+/secrets/.*\.sops\.yaml$
+    encrypted_regex: ^(data|stringData)$
+    age: age1hdxwvyfqzsc83lnsgq5ecqv7rz767mawpj6f4ra839983yrkaywsehjsy6
