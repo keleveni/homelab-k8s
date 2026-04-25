@@ -19,6 +19,16 @@ spec:
         fsGroup: 1000
         runAsNonRoot: true
         runAsUser: 1000
+      # ノード障害時の再 schedule を高速化 (default 300s → 30s)
+      tolerations:
+        - key: node.kubernetes.io/not-ready
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
+        - key: node.kubernetes.io/unreachable
+          operator: Exists
+          effect: NoExecute
+          tolerationSeconds: 30
       initContainers:
         # rsa_key.pem を起動のたび Secret から /data にコピー。
         # emptyDir なので Pod 再作成時に再配置される。
