@@ -4,8 +4,8 @@ This directory manages non-Kubernetes hosts in the homelab.
 
 ## NAS
 
-The NAS currently boots from a SATA SSD in legacy BIOS mode. The NVMe disk is
-reserved for later NAS data storage.
+The NAS boots from a SATA SSD in legacy BIOS mode. The NVMe disk is mounted as
+NAS data storage.
 
 Copy the generated hardware configuration from the NAS before rebuilding from
 this repository:
@@ -59,3 +59,28 @@ Then apply the NixOS configuration:
 sudo nixos-rebuild switch -I nixos-config=$PWD/nixos/hosts/nas/configuration.nix
 findmnt /srv/nas
 ```
+
+### Samba
+
+The LAN share is exposed at:
+
+```text
+/srv/nas/share
+```
+
+After enabling Samba for the first time, set a Samba password for the local
+user:
+
+```bash
+sudo smbpasswd -a keleveni
+```
+
+Connect from clients with:
+
+```text
+\\nas\share
+smb://nas/share
+```
+
+If local name resolution is not ready yet, use the NAS IP address instead of
+`nas`.

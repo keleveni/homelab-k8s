@@ -4,10 +4,12 @@
   imports = [
     ./hardware-configuration.nix
     ../../modules/common/ssh.nix
+    ../../modules/nas/directories.nix
+    ../../modules/nas/samba.nix
     ../../modules/nas/storage.nix
   ];
 
-  networking.hostName = "nixos";
+  networking.hostName = "nas";
   networking.networkmanager.enable = true;
 
   boot.loader.grub.enable = true;
@@ -21,7 +23,13 @@
 
   environment.systemPackages = with pkgs; [
     curl
+    e2fsprogs
+    fio
     git
+    nvme-cli
+    parted
+    pciutils
+    smartmontools
     vim
   ];
 
