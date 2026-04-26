@@ -222,21 +222,21 @@ talosctl config node 192.168.1.100
 
 ### 4. config apply (メンテナンスモード起動中に)
 
-`patches/` の 4 つは全部必須:
+`talos/patches/` の 4 つは全部必須:
 
 - `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化、[Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33))
 - `cilium.yaml` — デフォルト CNI / kube-proxy 無効化
-- `kernel-args.yaml` — `pcie_aspm=off` + `grubUseUKICmdline: false` (CP 瞬死回避、Issue #22)
+- `kernel-args.yaml` — `pcie_aspm=off` + `nvme_core.default_ps_max_latency_us=0` + `grubUseUKICmdline: false` (CP / worker 瞬死回避、Issue #22 / #37)
 - `talos-logging.yaml` — Talos syslog を同一 node の fluent-bit (hostPort 6514) へ転送、Grafana Cloud Loki で保全
 
 ```bash
 for ip in 192.168.1.100 192.168.1.101 192.168.1.102; do
   cfg=$([ "$ip" = "192.168.1.100" ] && echo controlplane.yaml || echo worker.yaml)
   talosctl apply-config -n $ip -f $cfg \
-    --config-patch @patches/volume-ephemeral-nvme.yaml \
-    --config-patch @patches/cilium.yaml \
-    --config-patch @patches/kernel-args.yaml \
-    --config-patch @patches/talos-logging.yaml \
+    --config-patch @talos/patches/volume-ephemeral-nvme.yaml \
+    --config-patch @talos/patches/cilium.yaml \
+    --config-patch @talos/patches/kernel-args.yaml \
+    --config-patch @talos/patches/talos-logging.yaml \
     --insecure
 done
 ```
@@ -278,10 +278,10 @@ talosctl -n <node-ip> reset --system-labels-to-wipe STATE,EPHEMERAL \
   --reboot --graceful=false
 
 talosctl apply-config -n <node-ip> -f <controlplane|worker>.yaml \
-  --config-patch @patches/volume-ephemeral-nvme.yaml \
-  --config-patch @patches/cilium.yaml \
-  --config-patch @patches/kernel-args.yaml \
-  --config-patch @patches/talos-logging.yaml \
+  --config-patch @talos/patches/volume-ephemeral-nvme.yaml \
+  --config-patch @talos/patches/cilium.yaml \
+  --config-patch @talos/patches/kernel-args.yaml \
+  --config-patch @talos/patches/talos-logging.yaml \
   --insecure
 ```
 
