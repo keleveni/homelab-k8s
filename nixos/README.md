@@ -108,3 +108,34 @@ Kubernetes workloads should mount:
 server: 192.168.1.103
 path: /srv/nas/immich
 ```
+
+### PostgreSQL
+
+PostgreSQL 16 runs on the NAS with the `pgvector` extension available. Data is
+stored on the NVMe data disk:
+
+```text
+/srv/nas/postgresql/16
+```
+
+The `immich` database and role are created by NixOS. The password is not stored
+in Git; set it manually after the first rebuild:
+
+```bash
+sudo nixos-rebuild switch -I nixos-config=$PWD/nixos/hosts/nas/configuration.nix
+read -s IMMICH_DB_PASSWORD
+sudo -u postgres psql -v password="$IMMICH_DB_PASSWORD" -c "ALTER USER immich WITH PASSWORD :'password';"
+unset IMMICH_DB_PASSWORD
+sudo -u postgres psql -d immich -c '\dx vector'
+```
+
+Kubernetes workloads should connect with:
+
+```text
+host: 192.168.1.103
+port: 5432
+database: immich
+user: immich
+```
+
+Only the Kubernetes node IPs are allowed by `pg_hba.conf`.

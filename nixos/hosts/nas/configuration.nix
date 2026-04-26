@@ -4,6 +4,7 @@
   imports = [
     ./hardware-configuration.nix
     ../../modules/common/ssh.nix
+    ../../modules/database/postgresql.nix
     ../../modules/nas/directories.nix
     ../../modules/nas/nfs.nix
     ../../modules/nas/samba.nix
@@ -30,6 +31,7 @@
     nvme-cli
     parted
     pciutils
+    postgresql_16
     smartmontools
     vim
   ];

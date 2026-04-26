@@ -1,0 +1,43 @@
+{ lib, pkgs, ... }:
+
+{
+  services.postgresql = {
+    enable = true;
+    package = pkgs.postgresql_16;
+    dataDir = "/srv/nas/postgresql/16";
+    enableTCPIP = true;
+    extensions = ps: [
+      ps.pgvector
+    ];
+    ensureDatabases = [
+      "immich"
+    ];
+    ensureUsers = [
+      {
+        name = "immich";
+        ensureDBOwnership = true;
+      }
+    ];
+    settings = {
+      listen_addresses = "127.0.0.1,192.168.1.103";
+      password_encryption = "scram-sha-256";
+    };
+    authentication = lib.mkOverride 10 ''
+      local all all peer
+      host all all 127.0.0.1/32 scram-sha-256
+      host immich immich 192.168.1.100/32 scram-sha-256
+      host immich immich 192.168.1.101/32 scram-sha-256
+      host immich immich 192.168.1.102/32 scram-sha-256
+    '';
+  };
+
+  systemd.services.postgresql = {
+    after = [ "srv-nas.mount" ];
+    requires = [ "srv-nas.mount" ];
+    postStart = lib.mkAfter ''
+      ${pkgs.postgresql_16}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+    '';
+  };
+
+  networking.firewall.allowedTCPPorts = [ 5432 ];
+}
