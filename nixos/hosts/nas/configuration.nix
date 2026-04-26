@@ -5,6 +5,7 @@
     ./hardware-configuration.nix
     ../../modules/common/ssh.nix
     ../../modules/nas/directories.nix
+    ../../modules/nas/nfs.nix
     ../../modules/nas/samba.nix
     ../../modules/nas/storage.nix
   ];

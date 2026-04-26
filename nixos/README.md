@@ -84,3 +84,27 @@ smb://nas/share
 
 If local name resolution is not ready yet, use the NAS IP address instead of
 `nas`.
+
+### NFS
+
+Immich data is exported to the Kubernetes nodes only:
+
+```text
+192.168.1.100:/srv/nas/immich
+192.168.1.101:/srv/nas/immich
+192.168.1.102:/srv/nas/immich
+```
+
+Apply the NixOS configuration, then confirm the export:
+
+```bash
+sudo nixos-rebuild switch -I nixos-config=$PWD/nixos/hosts/nas/configuration.nix
+sudo exportfs -v
+```
+
+Kubernetes workloads should mount:
+
+```text
+server: 192.168.1.103
+path: /srv/nas/immich
+```
