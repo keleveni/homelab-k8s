@@ -60,31 +60,6 @@ sudo nixos-rebuild switch -I nixos-config=$PWD/nixos/hosts/nas/configuration.nix
 findmnt /srv/nas
 ```
 
-### Samba
-
-The LAN share is exposed at:
-
-```text
-/srv/nas/share
-```
-
-After enabling Samba for the first time, set a Samba password for the local
-user:
-
-```bash
-sudo smbpasswd -a keleveni
-```
-
-Connect from clients with:
-
-```text
-\\nas\share
-smb://nas/share
-```
-
-If local name resolution is not ready yet, use the NAS IP address instead of
-`nas`.
-
 ### NFS
 
 Immich data is exported to the Kubernetes nodes only:

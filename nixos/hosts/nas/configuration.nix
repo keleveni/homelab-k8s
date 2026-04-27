@@ -7,7 +7,6 @@
     ../../modules/database/postgresql.nix
     ../../modules/nas/directories.nix
     ../../modules/nas/nfs.nix
-    ../../modules/nas/samba.nix
     ../../modules/nas/storage.nix
   ];
 

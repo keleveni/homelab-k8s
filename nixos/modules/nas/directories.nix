@@ -3,7 +3,6 @@
 {
   systemd.tmpfiles.rules = [
     "d /srv/nas 0775 keleveni users - -"
-    "d /srv/nas/share 0775 keleveni users - -"
     "d /srv/nas/immich 0775 keleveni users - -"
     "d /srv/nas/k8s 0755 root root - -"
     "d /srv/nas/backups 0775 keleveni users - -"
