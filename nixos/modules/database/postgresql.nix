@@ -38,7 +38,12 @@
       if ! ${pkgs.postgresql_16}/bin/psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'immich';" | grep -q 1; then
         ${pkgs.postgresql_16}/bin/createdb immich
       fi
+      # Immich 必須拡張。cube/earthdistance は superuser 必要なので
+      # postgres role で事前 create しておけば、Immich migration の
+      # CREATE EXTENSION IF NOT EXISTS は no-op で通る。
       ${pkgs.postgresql_16}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+      ${pkgs.postgresql_16}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS cube;'
+      ${pkgs.postgresql_16}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS earthdistance;'
     '';
   };
 
