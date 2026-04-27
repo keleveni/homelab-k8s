@@ -8,6 +8,6 @@ data:
   REDIS_PORT: "6379"
   IMMICH_MACHINE_LEARNING_URL: "http://immich-machine-learning:3003"
   IMMICH_LOG_LEVEL: "log"
-  # ML 軽量モデル (RPi5 で実用速度)
-  MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: "ViT-B-32__openai"
-  MACHINE_LEARNING_PRELOAD__CLIP__VISUAL: "ViT-B-32__openai"
+  # 多言語 (日本語) 対応 CLIP モデル。重いので ML の memory limit も注意
+  MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: "XLM-Roberta-Large-Vit-B-32"
+  MACHINE_LEARNING_PRELOAD__CLIP__VISUAL: "XLM-Roberta-Large-Vit-B-32"

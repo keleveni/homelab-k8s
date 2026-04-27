@@ -5,5 +5,11 @@ resources:
   - ingress-nginx
   - local-path-storage
   - apps/cloudflared
+  - apps/fan-control
   - apps/fluent-bit
+  - apps/immich
+  - apps/nfs-provisioner
   - apps/vaultwarden
+# monitoring/ は helm-based (kustomize 経由ではない) のため明示的に除外。
+# Secret 系 (sops) は kustomize で復号できないので、各 app dir 配下の
+# secrets/ は別途 sops -d | kubectl apply -f - で投入する。
