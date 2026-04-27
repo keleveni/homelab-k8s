@@ -222,21 +222,38 @@ talosctl config node 192.168.1.100
 
 ### 4. config apply (メンテナンスモード起動中に)
 
-`talos/patches/` の 4 つは全部必須:
+`talos/patches/` のパッチ:
 
+**全ノード共通 (必須)**
 - `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化、[Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33))
 - `cilium.yaml` — デフォルト CNI / kube-proxy 無効化
 - `kernel-args.yaml` — `pcie_aspm=off` + `nvme_core.default_ps_max_latency_us=0` + `grubUseUKICmdline: false` (CP / worker 瞬死回避、Issue #22 / #37)
 - `talos-logging.yaml` — Talos syslog を同一 node の fluent-bit (hostPort 6514) へ転送、Grafana Cloud Loki で保全
 
+**ノード個別 (静的 hostname)**
+- `hostname-cp.yaml` → `pi5-cp` (.100)
+- `hostname-w1.yaml` → `pi5-w1` (.101)
+- `hostname-w2.yaml` → `pi5-w2` (.102)
+
+> hostname パッチは `HostnameConfig` kind を使うため、`talosctl gen config` で生成した
+> `worker.yaml` / `controlplane.yaml` の `auto: stable` 行と衝突する。事前に削除する:
+> ```bash
+> sed -i.bak '/^auto: stable.*$/d' worker.yaml controlplane.yaml
+> ```
+
 ```bash
 for ip in 192.168.1.100 192.168.1.101 192.168.1.102; do
-  cfg=$([ "$ip" = "192.168.1.100" ] && echo controlplane.yaml || echo worker.yaml)
+  case $ip in
+    192.168.1.100) cfg=controlplane.yaml; hn=hostname-cp.yaml ;;
+    192.168.1.101) cfg=worker.yaml;       hn=hostname-w1.yaml ;;
+    192.168.1.102) cfg=worker.yaml;       hn=hostname-w2.yaml ;;
+  esac
   talosctl apply-config -n $ip -f $cfg \
     --config-patch @talos/patches/volume-ephemeral-nvme.yaml \
     --config-patch @talos/patches/cilium.yaml \
     --config-patch @talos/patches/kernel-args.yaml \
     --config-patch @talos/patches/talos-logging.yaml \
+    --config-patch @talos/patches/$hn \
     --insecure
 done
 ```
@@ -256,9 +273,8 @@ talosctl -n 192.168.1.100 kubeconfig --force
 ### 7. Worker ノードにロールラベルを付与
 
 ```bash
-kubectl get nodes                                         # 自動生成 hostname 確認
-kubectl label node <worker-1-hostname> node-role.kubernetes.io/worker=
-kubectl label node <worker-2-hostname> node-role.kubernetes.io/worker=
+kubectl label node pi5-w1 node-role.kubernetes.io/worker=worker
+kubectl label node pi5-w2 node-role.kubernetes.io/worker=worker
 ```
 
 ### 8. 動作確認
@@ -282,6 +298,7 @@ talosctl apply-config -n <node-ip> -f <controlplane|worker>.yaml \
   --config-patch @talos/patches/cilium.yaml \
   --config-patch @talos/patches/kernel-args.yaml \
   --config-patch @talos/patches/talos-logging.yaml \
+  --config-patch @talos/patches/hostname-<cp|w1|w2>.yaml \
   --insecure
 ```
 
@@ -289,9 +306,12 @@ SD 焼き直しだけで etcd データ温存で復旧する手順と挙動は [
 
 ## Incidents / Troubleshooting
 
-過去のインシデントと学びは `docs/incidents/` と GitHub Issues に記録：
+過去のインシデントと学びは GitHub Issues に記録 (`[incident]` プレフィックス):
 
 - [#22](https://github.com/kodaikumatani/homelab-k8s/issues/22) PCIe ASPM L1 復帰失敗による CP 瞬死 → `pcie_aspm=off`
 - [#33](https://github.com/kodaikumatani/homelab-k8s/issues/33) Talos SBC イメージの EPHEMERAL 配置と SD/NVMe 分割の理由
-- `docs/incidents/2026-04-17-*` Prometheus subPath + overlay バグ
-- `docs/incidents/2026-04-18-node101-network-isolation.md` 100Mbps ハブ起因の帯域飽和
+- [#37](https://github.com/kodaikumatani/homelab-k8s/issues/37) NVMe APST 復帰失敗で worker 瞬死 → `nvme_core.default_ps_max_latency_us=0`
+- [#39](https://github.com/kodaikumatani/homelab-k8s/issues/39) クラスタダウン & Grafana PVC 権限エラー
+- [#40](https://github.com/kodaikumatani/homelab-k8s/issues/40) kube-prometheus-stack upgrade が 17 日間失敗していた
+- [#41](https://github.com/kodaikumatani/homelab-k8s/issues/41) Prometheus subPath + overlay バグでデータ消失
+- [#42](https://github.com/kodaikumatani/homelab-k8s/issues/42) 100Mbps ハブ起因の帯域飽和でノード孤立
