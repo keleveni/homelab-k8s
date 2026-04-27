@@ -19,7 +19,7 @@
       }
     ];
     settings = {
-      listen_addresses = "127.0.0.1,192.168.1.103";
+      listen_addresses = lib.mkForce "127.0.0.1,192.168.1.103";
       password_encryption = "scram-sha-256";
     };
     authentication = lib.mkOverride 10 ''
@@ -35,6 +35,9 @@
     after = [ "srv-nas.mount" ];
     requires = [ "srv-nas.mount" ];
     postStart = lib.mkAfter ''
+      if ! ${pkgs.postgresql_16}/bin/psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'immich';" | grep -q 1; then
+        ${pkgs.postgresql_16}/bin/createdb immich
+      fi
       ${pkgs.postgresql_16}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS vector;'
     '';
   };
