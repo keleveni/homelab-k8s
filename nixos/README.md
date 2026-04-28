@@ -25,6 +25,20 @@ fetches `main` from this repository every 5 minutes, rebuilds from a temporary
 checkout, and advances the local applied checkout only after
 `nixos-rebuild switch` succeeds.
 
+Because the repository is private, create a read-only GitHub deploy key on the
+NAS before enabling the timer:
+
+```bash
+sudo install -d -m 700 /var/lib/nixos-cd
+sudo ssh-keygen -t ed25519 -f /var/lib/nixos-cd/github-deploy-key -N '' -C 'nas-nixos-cd'
+sudo ssh-keyscan -t ed25519 github.com | sudo tee /var/lib/nixos-cd/known_hosts >/dev/null
+sudo chmod 600 /var/lib/nixos-cd/github-deploy-key
+sudo cat /var/lib/nixos-cd/github-deploy-key.pub
+```
+
+Add the printed public key to GitHub repository settings as a read-only Deploy
+key.
+
 Useful operations:
 
 ```bash

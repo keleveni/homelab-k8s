@@ -1,9 +1,11 @@
 { config, pkgs, lib, ... }:
 
 let
-  repoUrl = "https://github.com/kodaikumatani/homelab-k8s.git";
+  repoUrl = "git@github.com:kodaikumatani/homelab-k8s.git";
   repoPath = "/var/lib/nixos-cd/homelab-k8s";
   statePath = "/var/lib/nixos-cd/homelab-k8s.applied-revision";
+  deployKeyPath = "/var/lib/nixos-cd/github-deploy-key";
+  knownHostsPath = "/var/lib/nixos-cd/known_hosts";
   worktreePath = "/run/nixos-cd/homelab-k8s-build";
   configRelPath = "nixos/hosts/nas/configuration.nix";
   branch = "main";
@@ -13,13 +15,24 @@ in
     description = "Pull homelab-k8s and rebuild NixOS if changed";
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
-    path = with pkgs; [ git nixos-rebuild nix coreutils ];
+    path = with pkgs; [ git openssh nixos-rebuild nix coreutils ];
     serviceConfig = {
       Type = "oneshot";
       User = "root";
     };
     script = ''
       set -euo pipefail
+
+      if [ ! -r "${deployKeyPath}" ]; then
+        echo "[auto-rebuild] missing deploy key: ${deployKeyPath}" >&2
+        exit 1
+      fi
+      if [ ! -r "${knownHostsPath}" ]; then
+        echo "[auto-rebuild] missing SSH known_hosts: ${knownHostsPath}" >&2
+        exit 1
+      fi
+
+      export GIT_SSH_COMMAND="ssh -i ${deployKeyPath} -o IdentitiesOnly=yes -o UserKnownHostsFile=${knownHostsPath} -o StrictHostKeyChecking=yes"
 
       if [ ! -d "${repoPath}/.git" ]; then
         mkdir -p "$(dirname ${repoPath})"
