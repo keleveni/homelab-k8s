@@ -4,6 +4,7 @@
   imports = [
     ./hardware-configuration.nix
     ../../modules/common/ssh.nix
+    ../../modules/cd/auto-rebuild.nix
     ../../modules/database/postgresql.nix
     ../../modules/nas/directories.nix
     ../../modules/nas/nfs.nix
