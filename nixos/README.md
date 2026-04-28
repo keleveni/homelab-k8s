@@ -20,6 +20,19 @@ Then clone or copy this repository on the NAS and switch from the checkout:
 sudo nixos-rebuild switch -I nixos-config=$PWD/nixos/hosts/nas/configuration.nix
 ```
 
+This enables pull-based GitOps for the NAS. The `nixos-auto-rebuild.timer`
+fetches `main` from this repository every 5 minutes, rebuilds from a temporary
+checkout, and advances the local applied checkout only after
+`nixos-rebuild switch` succeeds.
+
+Useful operations:
+
+```bash
+systemctl list-timers nixos-auto-rebuild.timer
+sudo systemctl start nixos-auto-rebuild.service
+journalctl -u nixos-auto-rebuild.service -n 100 --no-pager
+```
+
 If DNS is not ready yet, use the NAS IP address instead of `nas` for `scp`.
 
 To temporarily copy the repository config into `/etc/nixos`, preserve the

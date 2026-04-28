@@ -3,7 +3,9 @@
 let
   repoUrl = "https://github.com/kodaikumatani/homelab-k8s.git";
   repoPath = "/var/lib/nixos-cd/homelab-k8s";
-  configPath = "${repoPath}/nixos/hosts/nas/configuration.nix";
+  statePath = "/var/lib/nixos-cd/homelab-k8s.applied-revision";
+  worktreePath = "/run/nixos-cd/homelab-k8s-build";
+  configRelPath = "nixos/hosts/nas/configuration.nix";
   branch = "main";
 in
 {
@@ -19,7 +21,6 @@ in
     script = ''
       set -euo pipefail
 
-      # 初回は clone
       if [ ! -d "${repoPath}/.git" ]; then
         mkdir -p "$(dirname ${repoPath})"
         git clone --branch ${branch} --depth 1 ${repoUrl} "${repoPath}"
@@ -28,7 +29,10 @@ in
       cd "${repoPath}"
       git fetch --quiet origin ${branch}
 
-      LOCAL=$(git rev-parse HEAD)
+      LOCAL=none
+      if [ -f "${statePath}" ]; then
+        LOCAL=$(tr -d '\n' < "${statePath}")
+      fi
       REMOTE=$(git rev-parse origin/${branch})
 
       if [ "$LOCAL" = "$REMOTE" ]; then
@@ -37,10 +41,21 @@ in
       fi
 
       echo "[auto-rebuild] $LOCAL -> $REMOTE"
-      git reset --hard origin/${branch}
 
-      # Rebuild。失敗時は前 generation のまま (nixos-rebuild は atomic)
-      nixos-rebuild switch -I nixos-config=${configPath}
+      mkdir -p "$(dirname ${worktreePath})"
+      rm -rf "${worktreePath}"
+      git worktree prune
+      git worktree add --force --detach "${worktreePath}" "$REMOTE"
+      cleanup() {
+        git -C "${repoPath}" worktree remove --force "${worktreePath}" >/dev/null 2>&1 || rm -rf "${worktreePath}"
+      }
+      trap cleanup EXIT
+
+      # Rebuild from a temporary checkout. Only mark the revision as applied after
+      # nixos-rebuild succeeds, so failed commits are retried on the next timer.
+      nixos-rebuild switch -I nixos-config="${worktreePath}/${configRelPath}"
+      git reset --hard "$REMOTE"
+      printf '%s\n' "$REMOTE" > "${statePath}"
       echo "[auto-rebuild] rebuild complete: $REMOTE"
     '';
   };
