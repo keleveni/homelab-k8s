@@ -1,0 +1,78 @@
+# Issue #43: K8s/etcd 風 burst-idle pattern を w2 NVMe に流して沈黙ハング再現を狙う実験。
+#
+# 仮説: KIOXIA AXRA0101 fw に「短い同期書き込み + 短い idle の繰り返し」で踏むバグがある。
+# 自然頻度 (1〜2日に 1回) を圧縮するため、4×4KB sync write → 2s idle のループを 72h 走らせる。
+#
+# 結果 (2026-05-01 12 時間ラン):
+# - w2 (fio あり) は 12h 経過で生存、その間に w1 (fio 無し) が自然頻度で死亡 (#5)
+# - → 「fio K8s pulse pattern が trigger」仮説は弱まった (n=1 だが対照的結果)
+# - 残る candidate: ② PSU undervolt / ③ KIOXIA fw idle GC bug / ④ PCIe AER recovery 失敗
+# - 次手として w1 を SK Hynix BC711 に交換、他 2 台 (KIOXIA) と比較する SSD swap 実験へ移行
+#
+# 再走らせ方 (パラメータ違いで再試したい時):
+#   kubectl cordon pi5-w2
+#   kubectl apply -f experiments/nvme-stress-w2.yaml
+#   kubectl logs -f -n default job/nvme-stress-w2
+#
+# クリーンアップ:
+#   kubectl delete -f experiments/nvme-stress-w2.yaml
+#   kubectl uncordon pi5-w2
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nvme-stress-w2
+  namespace: default
+  labels:
+    experiment: issue-43-fio-pulse
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        experiment: issue-43-fio-pulse
+    spec:
+      tolerations:
+        - key: node.kubernetes.io/unschedulable
+          operator: Exists
+          effect: NoSchedule
+      nodeName: pi5-w2
+      restartPolicy: Never
+      containers:
+        - name: fio
+          image: alpine:3.19
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              apk add --no-cache fio
+              echo "=== Starting fio K8s-pulse pattern at $(date -u) ==="
+              exec fio \
+                --name=k8s-pulse \
+                --filename=/data/testfile \
+                --size=4G \
+                --direct=1 \
+                --sync=1 \
+                --ioengine=psync \
+                --bs=4k \
+                --rw=randwrite \
+                --thinktime=2s \
+                --thinktime_blocks=4 \
+                --runtime=72h \
+                --time_based \
+                --eta=always \
+                --eta-newline=30s \
+                --output-format=normal
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 8Gi
