@@ -9,6 +9,7 @@
     ../../modules/nas/directories.nix
     ../../modules/nas/nfs.nix
     ../../modules/nas/storage.nix
+    ../../modules/observability/netconsole-receiver.nix
   ];
 
   networking.hostName = "nas";
