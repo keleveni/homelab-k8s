@@ -40,10 +40,38 @@ clusterMetrics:
       - --no-collector.kernel_hung
     metricsTuning:
       includeMetrics:
+        # RPi5 温度/電圧監視
         - node_hwmon_temp_celsius
         - node_hwmon_sensor_label
         - node_thermal_zone_temp
         - node_hwmon_in_lcrit_alarm_volts
+        # 沈黙ハング解析用 (Issue #43): 死の直前に CPU/IO/load/PSI が
+        # 何を示していたか後追い可能にする。default allowlist に無いが
+        # cardinality は small (~150 series) なので Cloud billing 影響軽微
+        - node_load1
+        - node_load5
+        - node_load15
+        - node_disk_io_time_seconds_total
+        - node_disk_io_time_weighted_seconds_total
+        - node_disk_read_bytes_total
+        - node_disk_written_bytes_total
+        - node_disk_reads_completed_total
+        - node_disk_writes_completed_total
+        - node_disk_io_now
+        - node_context_switches_total
+        - node_intr_total
+        - node_procs_running
+        - node_procs_blocked
+        - node_pressure_cpu_waiting_seconds_total
+        - node_pressure_io_waiting_seconds_total
+        - node_pressure_io_stalled_seconds_total
+        - node_pressure_memory_waiting_seconds_total
+        - node_pressure_memory_stalled_seconds_total
+        - node_softnet_processed_total
+        - node_softnet_dropped_total
+        - node_softnet_times_squeezed_total
+        - node_vmstat_oom_kill
+        - node_vmstat_pgmajfault
 
 clusterEvents:
   enabled: true
