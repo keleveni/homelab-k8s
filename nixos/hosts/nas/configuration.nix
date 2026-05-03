@@ -14,6 +14,12 @@
   networking.hostName = "nas";
   networking.networkmanager.enable = true;
 
+  # aarch64 cross-build を qemu-user で可能にする (Issue #43 の pi5-w1 用 sd-image build)
+  boot.binfmt.emulatedSystems = [ "aarch64-linux" ];
+
+  # cachix の binary cache を信頼する trusted-users 設定 (sudo 抜きで cache 効くように)
+  nix.settings.trusted-users = [ "root" "@wheel" ];
+
   boot.loader.grub.enable = true;
   boot.loader.grub.device = "/dev/sda";
   boot.loader.systemd-boot.enable = false;
