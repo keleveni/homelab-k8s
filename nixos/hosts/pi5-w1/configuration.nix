@@ -13,9 +13,14 @@
     # が boot/firmware/dtb を提供する)。実機 install 後は ./hardware-configuration.nix
     # を別途 import する想定。
     ../../modules/common/ssh.nix
+    ../../modules/cd/auto-rebuild.nix    # GitOps puller (5min 間隔で main を switch)
     ../../modules/experiment/fio-pulse.nix
     ../../modules/k8s/worker.nix
   ];
+
+  # auto-rebuild が github fetch するため deploy key 経由で nix が trusted access
+  # できるよう wheel を信頼。NAS と同じ運用。
+  nix.settings.trusted-users = [ "root" "@wheel" ];
 
   # === Boot ===
   # raspberry-pi-5.base が bootloader 設定を行うため、generic-extlinux-compatible は
