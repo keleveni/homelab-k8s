@@ -75,8 +75,6 @@
     git
     nvme-cli
     pciutils
-    raspberrypi-utils    # vcgencmd 等
-    rpi-eeprom           # rpi-eeprom-update / rpi-eeprom-config (NVMe boot 設定用)
     smartmontools
     tcpdump
     vim
