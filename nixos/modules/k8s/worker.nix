@@ -53,15 +53,20 @@ in
   imports = [ ./kubeprism.nix ];
 
   # === Container runtime: containerd (systemd cgroup, overlayfs snapshotter) ===
-  # nixos-raspberrypi flake の default が snapshotter=zfs を埋めてくるが、
-  # RPi5 NVMe は ext4 のため zfs snapshotter 解決できず CRI plugin が連鎖
-  # 失敗する。明示的に overlayfs に上書きする。
+  # - snapshotter: nixos-raspberrypi が default で zfs を埋めてくるので overlayfs に上書き
+  #   (RPi5 NVMe は ext4)
+  # - cni.bin_dir: NixOS default は nix store の cni-plugins/bin だが、
+  #   cilium-agent は /opt/cni/bin に cilium-cni を install するため containerd
+  #   からは見えない。/opt/cni/bin に向け直す。
   virtualisation.containerd = {
     enable = true;
     settings = {
-      plugins."io.containerd.grpc.v1.cri".containerd = {
-        snapshotter = lib.mkForce "overlayfs";
-        runtimes.runc.options.SystemdCgroup = true;
+      plugins."io.containerd.grpc.v1.cri" = {
+        cni.bin_dir = lib.mkForce "/opt/cni/bin";
+        containerd = {
+          snapshotter = lib.mkForce "overlayfs";
+          runtimes.runc.options.SystemdCgroup = true;
+        };
       };
     };
   };
