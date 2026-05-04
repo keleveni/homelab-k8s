@@ -1,10 +1,10 @@
-# Issue #43: w1 を Talos から NixOS に切替えて OS 層を独立変数化する実験用設定。
-# 同じ RPi5 + SK Hynix BC711 NVMe + 公式 PSU で、K8s/Talos 抜きで fio K8s-pulse
-# を走らせる。1〜2 週間観察し、死亡頻度を Talos+K8s と比較。
+# Issue #43 / #51: w1 を NixOS に切替え、fio K8s-pulse + K8s worker join の
+# 両方を同時に走らせる。Talos+K8s (cp / w2) と並走させ、死亡頻度を比較する。
 #
 # 期待:
-# - w1 (NixOS+fio) が死なず、cp/w2 (Talos+K8s) が死ぬ → OS+K8s 層が trigger
-# - w1 も同等に死ぬ → HW 起因確定 (PSU / PCIe / RPi5 fw / SD)
+# - w1 (NixOS+fio+K8s) が死なず、Talos 側だけ死ぬ → Talos kernel が trigger
+# - w1 も死ぬ → HW 起因 (PSU / PCIe / RPi5 fw)
+# - fio だけ問題なくて kubelet/cilium 起動後に死ぬ → K8s workload が trigger
 { config, lib, pkgs, ... }:
 
 {
@@ -14,6 +14,7 @@
     # を別途 import する想定。
     ../../modules/common/ssh.nix
     ../../modules/experiment/fio-pulse.nix
+    ../../modules/k8s/worker.nix
   ];
 
   # === Boot ===
