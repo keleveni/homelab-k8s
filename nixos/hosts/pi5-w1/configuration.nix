@@ -40,9 +40,14 @@
   '';
 
   # === Issue #22 / #37 対策 (Talos 側で入れていたものと同等) ===
+  # cgroup_memory=1 は RPi firmware が `cgroup_disable=memory` を自動追加するのを
+  # 抑止するためのフラグ (k8s の memory cgroup 必須)。cgroup_enable=memory は
+  # 念のための明示。
   boot.kernelParams = [
     "pcie_aspm=off"
     "nvme_core.default_ps_max_latency_us=0"
+    "cgroup_memory=1"
+    "cgroup_enable=memory"
   ];
 
   # === User ===
