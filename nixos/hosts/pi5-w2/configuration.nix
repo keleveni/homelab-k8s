@@ -55,8 +55,6 @@
     git
     nvme-cli
     pciutils
-    raspberrypi-utils
-    rpi-eeprom
     smartmontools
     tcpdump
     vim
