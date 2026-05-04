@@ -52,11 +52,17 @@ in
 {
   imports = [ ./kubeprism.nix ];
 
-  # === Container runtime: containerd (systemd cgroup) ===
+  # === Container runtime: containerd (systemd cgroup, overlayfs snapshotter) ===
+  # nixos-raspberrypi flake の default が snapshotter=zfs を埋めてくるが、
+  # RPi5 NVMe は ext4 のため zfs snapshotter 解決できず CRI plugin が連鎖
+  # 失敗する。明示的に overlayfs に上書きする。
   virtualisation.containerd = {
     enable = true;
     settings = {
-      plugins."io.containerd.grpc.v1.cri".containerd.runtimes.runc.options.SystemdCgroup = true;
+      plugins."io.containerd.grpc.v1.cri".containerd = {
+        snapshotter = lib.mkForce "overlayfs";
+        runtimes.runc.options.SystemdCgroup = true;
+      };
     };
   };
 
