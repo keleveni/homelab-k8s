@@ -4,6 +4,7 @@ talosconfig
 kubeconfig
 /controlplane.yaml
 /worker.yaml
+.talos-backup-*/
 
 # Talos images
 *.raw.xz
