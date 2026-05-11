@@ -230,32 +230,42 @@ talosctl config node 192.168.1.100
 - `kernel-args.yaml` — `pcie_aspm=off` + `nvme_core.default_ps_max_latency_us=0` + `grubUseUKICmdline: false` (CP / worker 瞬死回避、Issue #22 / #37)
 - `talos-logging.yaml` — Talos syslog を同一 node の fluent-bit (hostPort 6514) へ転送、Grafana Cloud Loki で保全
 
-**ノード個別 (静的 hostname)**
-- `hostname-cp.yaml` → `pi5-cp` (.100)
-- `hostname-w1.yaml` → `pi5-w1` (.101)
-- `hostname-w2.yaml` → `pi5-w2` (.102)
+**ノード個別 (apply-config に inline で渡す)**
+- `HostnameConfig` kind を `--config-patch` の引数として直接渡す (DHCP option 12 で router の leases にホスト名が出るようにするため静的固定)
 
-> hostname パッチは `HostnameConfig` kind を使うため、`talosctl gen config` で生成した
+> `HostnameConfig` kind は `talosctl gen config` で生成した
 > `worker.yaml` / `controlplane.yaml` の `auto: stable` 行と衝突する。事前に削除する:
 > ```bash
 > sed -i.bak '/^auto: stable.*$/d' worker.yaml controlplane.yaml
 > ```
 
 ```bash
-for ip in 192.168.1.100 192.168.1.101 192.168.1.102; do
-  case $ip in
-    192.168.1.100) cfg=controlplane.yaml; hn=hostname-cp.yaml ;;
-    192.168.1.101) cfg=worker.yaml;       hn=hostname-w1.yaml ;;
-    192.168.1.102) cfg=worker.yaml;       hn=hostname-w2.yaml ;;
-  esac
-  talosctl apply-config -n $ip -f $cfg \
-    --config-patch @talos/patches/volume-ephemeral-nvme.yaml \
-    --config-patch @talos/patches/cilium.yaml \
-    --config-patch @talos/patches/kernel-args.yaml \
-    --config-patch @talos/patches/talos-logging.yaml \
-    --config-patch @talos/patches/$hn \
-    --insecure
-done
+# === Control Plane (.100) ===
+talosctl apply-config -n 192.168.1.100 -f controlplane.yaml \
+  --config-patch @talos/patches/volume-ephemeral-nvme.yaml \
+  --config-patch @talos/patches/cilium.yaml \
+  --config-patch @talos/patches/kernel-args.yaml \
+  --config-patch @talos/patches/talos-logging.yaml \
+  --config-patch $'apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: pi5-cp' \
+  --insecure
+
+# === Worker-1 (.101) ===
+talosctl apply-config -n 192.168.1.101 -f worker.yaml \
+  --config-patch @talos/patches/volume-ephemeral-nvme.yaml \
+  --config-patch @talos/patches/cilium.yaml \
+  --config-patch @talos/patches/kernel-args.yaml \
+  --config-patch @talos/patches/talos-logging.yaml \
+  --config-patch $'apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: pi5-w1' \
+  --insecure
+
+# === Worker-2 (.102) ===
+talosctl apply-config -n 192.168.1.102 -f worker.yaml \
+  --config-patch @talos/patches/volume-ephemeral-nvme.yaml \
+  --config-patch @talos/patches/cilium.yaml \
+  --config-patch @talos/patches/kernel-args.yaml \
+  --config-patch @talos/patches/talos-logging.yaml \
+  --config-patch $'apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: pi5-w2' \
+  --insecure
 ```
 
 ### 5. bootstrap (初回のみ、CP で実行)
@@ -290,16 +300,25 @@ talosctl -n 192.168.1.100 service etcd
 SD カード入れ替え or 完全クリーン化：
 
 ```bash
+# 1) reset (既存 Talos なら) または NVMe wipe (maintenance mode なら)
 talosctl -n <node-ip> reset --system-labels-to-wipe STATE,EPHEMERAL \
   --reboot --graceful=false
+# (maintenance mode で旧 partition が残ってる場合)
+talosctl -n <node-ip> wipe disk nvme0n1 --drop-partition --insecure
 
-talosctl apply-config -n <node-ip> -f <controlplane|worker>.yaml \
+# 2) apply-config (例: w1 を再 install。hostname は inline で埋める)
+talosctl apply-config -n 192.168.1.101 -f worker.yaml \
   --config-patch @talos/patches/volume-ephemeral-nvme.yaml \
   --config-patch @talos/patches/cilium.yaml \
   --config-patch @talos/patches/kernel-args.yaml \
   --config-patch @talos/patches/talos-logging.yaml \
-  --config-patch @talos/patches/hostname-<cp|w1|w2>.yaml \
+  --config-patch $'apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: pi5-w1' \
   --insecure
+
+# 3) upgrade で UKI cmdline に extraKernelArgs を焼き込む (apply-config だけでは反映されない)
+talosctl upgrade -n 192.168.1.101 \
+  --image factory.talos.dev/metal-installer/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4:v1.13.0 \
+  --wait
 ```
 
 SD 焼き直しだけで etcd データ温存で復旧する手順と挙動は [Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33) に記録。
