@@ -14,7 +14,7 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 
 | Layer | Component |
 |-------|-----------|
-| OS | Talos Linux v1.12.6 |
+| OS | Talos Linux v1.13.0 |
 | Kubernetes | v1.35.2 |
 | Container Runtime | containerd 2.1.6 |
 | CNI | Cilium 1.19.3 (kube-proxy replacement) |
@@ -59,9 +59,9 @@ Cloudflare Tunnel が outbound 接続で両側をつなぐため、**ルータ�
 適用順:
 
 ```bash
-# 1) Cilium (kustomization 経由、HelmRelease YAML は現状適用してない)
+# 1) Cilium (Talos 用に capabilities / cgroup.autoMount=false が必須、values は HelmRelease から切り出し)
 helm install cilium cilium/cilium -n kube-system --version 1.19.3 \
-  --set kubeProxyReplacement=true --set k8sServiceHost=127.0.0.1 --set k8sServicePort=7445
+  -f clusters/homelab/cilium/values.yaml
 
 # 2) ingress-nginx (ClusterIP)
 helm install ingress-nginx ingress-nginx/ingress-nginx \
@@ -181,14 +181,14 @@ RPi5 向け Talos イメージは [Image Factory](https://factory.talos.dev) で
   - Extensions: なし
 - **DL**:
   ```bash
-  curl -L -o talos-arm64-rpi5-v1.12.6.raw.xz \
-    https://factory.talos.dev/image/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4/v1.12.6/metal-arm64.raw.xz
+  curl -L -o talos-arm64-rpi5-v1.13.0.raw.xz \
+    https://factory.talos.dev/image/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4/v1.13.0/metal-arm64.raw.xz
   ```
   注意: ブラウザの「ページを保存」ではなく必ず**リンク保存** or `curl` で取得する (HTML を保存すると 13KB の壊れたファイルになる)
 - **SD 焼き込み** (mac の例):
   ```bash
   diskutil unmountDisk /dev/diskN
-  xz -dc talos-arm64-rpi5-v1.12.6.raw.xz | sudo dd of=/dev/rdiskN bs=4m status=progress
+  xz -dc talos-arm64-rpi5-v1.13.0.raw.xz | sudo dd of=/dev/rdiskN bs=4m status=progress
   diskutil eject /dev/diskN
   ```
 
