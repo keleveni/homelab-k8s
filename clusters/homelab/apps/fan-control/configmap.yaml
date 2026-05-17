@@ -11,13 +11,13 @@ data:
     import os, mmap, struct, sys, time
 
     # fan curve: (温度 °C ↑, duty %)
-    # Pi5 throttle 開始 85°C なのでそれまでに最大回転に持っていく
+    # RPi OS Bookworm の DT default (bcm2712-rpi.dtsi) と同等
+    # cooling-levels = 0/75/125/175/250 (out of 255)、trips 50/60/67.5/75°C、critical 80°C
     CURVE = [
-        (50, 0),
-        (60, 30),
-        (70, 60),
-        (78, 85),
-        (85, 100),
+        (50, 29),
+        (60, 49),
+        (67.5, 69),
+        (75, 98),
     ]
     INTERVAL_SEC = 30
     PCIE_BAR = "/host-sys/bus/pci/devices/0002:01:00.0/resource1"
