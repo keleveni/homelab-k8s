@@ -26,7 +26,9 @@
 
   users.users.keleveni = {
     isNormalUser = true;
-    extraGroups = [ "wheel" ];
+    # dialout: USB-UART (/dev/ttyUSB*) を sudo 無しで読み書きするため
+    # (UART debug capture 用、Issue #43 沈黙ハング観測)
+    extraGroups = [ "wheel" "dialout" ];
   };
 
   environment.systemPackages = with pkgs; [
