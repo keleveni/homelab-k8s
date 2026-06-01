@@ -9,7 +9,30 @@
     ../../modules/nas/directories.nix
     ../../modules/nas/nfs.nix
     ../../modules/nas/storage.nix
+    ../../modules/experiment/uart-capture.nix
+    ../../modules/experiment/ping-watch.nix
   ];
+
+  # Issue #43 沈黙ハング観測: w1/w2 の Talos UART を NAS で 24/7 capture。
+  # device は by-id (CP2104 シリアル) で固定 (ttyUSB 番号は再起動で入れ替わる)。
+  # serial -> 物理ノード (w1/w2) の対応は未確定 → 次の boot banner で確定予定。
+  services.uart-capture = {
+    enable = true;
+    lines = {
+      "029QEVEH" = "/dev/serial/by-id/usb-Silicon_Labs_CP2104_USB_to_UART_Bridge_Controller_029QEVEH-if00-port0";
+      "02U9PU7B" = "/dev/serial/by-id/usb-Silicon_Labs_CP2104_USB_to_UART_Bridge_Controller_02U9PU7B-if00-port0";
+    };
+  };
+
+  # 死活監視 (旧 Mac tmux ping-watch を NAS 常駐化)
+  services.ping-watch = {
+    enable = true;
+    targets = {
+      cp = "192.168.1.100";
+      w1 = "192.168.1.101";
+      w2 = "192.168.1.102";
+    };
+  };
 
   networking.hostName = "nas";
   networking.networkmanager.enable = true;
