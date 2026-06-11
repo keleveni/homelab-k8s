@@ -44,8 +44,8 @@
   };
 
   systemd.services.postgresql = {
-    after = [ "srv-nas.mount" ];
-    requires = [ "srv-nas.mount" ];
+    # 専用ディスク廃止 (sda 単体運用) により srv-nas.mount は存在しない。
+    # /srv/nas/postgresql/16 は directories.nix の tmpfiles が boot 早期に作るので依存不要。
     postStart = lib.mkAfter ''
       if ! ${pkgs.postgresql_16}/bin/psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'immich';" | grep -q 1; then
         ${pkgs.postgresql_16}/bin/createdb immich
