@@ -4,7 +4,10 @@
   services.postgresql = {
     enable = true;
     package = pkgs.postgresql_16;
-    dataDir = "/srv/nas/postgresql/16";
+    # dataDir はデフォルト /var/lib/postgresql/16 を使う (専用ディスク廃止・sda 単体)。
+    # default だと systemd StateDirectory が postgres 所有で安全に作成し、/srv/nas 配下の
+    # keleveni→postgres unsafe path transition (tmpfiles 作成拒否 → 226/NAMESPACE) を回避する。
+    # バックアップは pg_dump (論理・場所非依存、Issue #57)。
     enableTCPIP = true;
     extensions = ps: [
       ps.pgvector
