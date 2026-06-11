@@ -31,10 +31,11 @@ spec:
           image: nicolaka/netshoot:v0.13
           command: ["/bin/sh", "/scripts/watchdog.sh"]
           env:
-            # 初回は observe (検知してログするだけ・toggle しない)。
-            # 動作確認後に "toggle" へ変更して有効化する。
+            # toggle = wedge 検知時に end0 を down/up して自動復旧する (安全網 ON)。
+            # observe で誤検知ゼロを確認済のため toggle を desired state とする。
+            # 発火条件は「gateway + NAS が同時に約12秒連続到達不能」と厳しく、誤発火しにくい。
             - name: MODE
-              value: "observe"
+              value: "toggle"
             - name: IFACE
               value: "end0"
             - name: PROBES
