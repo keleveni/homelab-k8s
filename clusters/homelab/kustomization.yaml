@@ -9,6 +9,7 @@ resources:
   - apps/fluent-bit
   - apps/immich
   - apps/nfs-provisioner
+  - apps/nic-watchdog
   - apps/vaultwarden
 # monitoring/ は helm-based (kustomize 経由ではない) のため明示的に除外。
 # Secret 系 (sops) は kustomize で復号できないので、各 app dir 配下の

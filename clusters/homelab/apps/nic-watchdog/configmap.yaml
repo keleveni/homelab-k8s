@@ -1,0 +1,83 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nic-watchdog-script
+  namespace: nic-watchdog
+data:
+  # RPi5 onboard NIC (macb/end0) の silent network-path wedge 自動復旧 watchdog。
+  # 背景: siderolabs/sbc-raspberrypi#43 (本 repo Issue #43) / siderolabs/sbc-raspberrypi#91。
+  #   PHY link は up のまま frame が止まり、kernel は異常を検知しない (dev_watchdog 不発火)。
+  #   EEE は我々の build (kernel 6.18.24-talos / macb) では ethtool で無効化不可 (#6065、検証済 exit 76)
+  #   → 予防できないので「全 target 同時到達不能を検知して end0 を down/up で MAC 再初期化」で復旧する。
+  #
+  # 安全設計:
+  #   - 複数 target (gateway + NAS) が *同時に* FAIL_THRESHOLD 回連続到達不能のときだけ発火。
+  #     単一 target の down では発火しない (= L2 完全沈黙 = 自ノード NIC が原因、と切り分け)。
+  #   - MODE=observe (default) は検知してログするだけで toggle しない。動作確認後 MODE=toggle に。
+  #   - 復旧後 COOLDOWN 秒は再発火しない (flap 防止)。
+  watchdog.sh: |
+    #!/bin/sh
+    set -u
+
+    IFACE="${IFACE:-end0}"
+    # 死活 probe 先 (space 区切り)。gateway + NAS の 2 つ。両方同時 down = 自分の NIC。
+    PROBES="${PROBES:-192.168.1.1 192.168.1.103}"
+    INTERVAL="${INTERVAL:-2}"            # probe 間隔 (秒)
+    FAIL_THRESHOLD="${FAIL_THRESHOLD:-6}" # 連続 fail 回数 (6 * 2s = 約12秒の完全沈黙で発火)
+    COOLDOWN="${COOLDOWN:-30}"           # 復旧後の沈黙期間 (秒)
+    KUBEPRISM_PORT="${KUBEPRISM_PORT:-7445}"  # Talos kubeprism local API proxy
+    MODE="${MODE:-observe}"              # observe | toggle
+
+    log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $*"; }
+
+    apply_tunables() {
+      # trigger 2 (macb TSO/GSO TX-ring hang) の緩和。driver 再 init で消えるので復旧後も再適用。
+      ethtool -K "$IFACE" tso off gso off 2>&1 | sed 's/^/[tunable] /' || true
+      ethtool -G "$IFACE" rx 4096 tx 2048 2>&1 | sed 's/^/[tunable] /' || true
+    }
+
+    recover() {
+      log "[recover] toggling $IFACE down/up (MAC re-init)"
+      ip link set "$IFACE" down; sleep 1; ip link set "$IFACE" up
+      sleep 2
+      apply_tunables
+      # network 復活後も kubelet が死んだ kubeprism socket を使い回して NotReady を引きずる
+      # (trigger 3) のを防ぐため強制 close → kubelet が張り直す。
+      log "[recover] killing stale kubeprism sockets (dport=$KUBEPRISM_PORT)"
+      ss -K dst 127.0.0.1 dport = "$KUBEPRISM_PORT" 2>&1 | sed 's/^/[recover] /' || true
+      log "[recover] done"
+    }
+
+    # 1 つでも到達できれば OK (= wedge ではない)。全滅で初めて fail。
+    probe_ok() {
+      for t in $PROBES; do
+        if ping -c1 -W1 "$t" >/dev/null 2>&1; then
+          return 0
+        fi
+      done
+      return 1
+    }
+
+    log "[start] iface=$IFACE probes='$PROBES' interval=${INTERVAL}s threshold=$FAIL_THRESHOLD mode=$MODE"
+    apply_tunables
+
+    fails=0
+    while true; do
+      if probe_ok; then
+        [ "$fails" -ne 0 ] && log "[probe] recovered after $fails consecutive fail(s)"
+        fails=0
+      else
+        fails=$((fails + 1))
+        log "[probe] all targets unreachable ($fails/$FAIL_THRESHOLD)"
+        if [ "$fails" -ge "$FAIL_THRESHOLD" ]; then
+          if [ "$MODE" = "toggle" ]; then
+            recover
+          else
+            log "[observe] WOULD recover now (MODE=observe → no action taken)"
+          fi
+          fails=0
+          sleep "$COOLDOWN"
+        fi
+      fi
+      sleep "$INTERVAL"
+    done

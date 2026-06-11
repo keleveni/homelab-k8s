@@ -94,18 +94,16 @@ manifests / Talos patches / NixOS host config / 調査メモが入っている�
 | Flux HelmRelease で `spec.upgrade.force: true` | SSA と衝突して使えない (memory `feedback_flux_upgrade_force.md`) |
 | 勝手にコマンド実行 | user は事前説明を求める、実行前に必ず合図待ち |
 
-## Active investigation (2026-05-14 時点)
+## Active investigation (2026-06-11 時点)
 
-**NVMe / PCIe 沈黙ハング切り分け** が現在進行中。n=9 件発生済、全成分撤去 → 容疑成分を段階復活させて trigger 特定する experiment phase。
+**「沈黙ハング」の正体が node 内部の silent network-path wedge と判明** (重大な仮説転換)。従来の NVMe/PCIe compute hang 説は後退。
 
-- 詳細: `docs/investigations/2026-05-13-nvme-pcie-silent-hang.md`
-- 現在 step: **Stage 5 step 1 = alloy-logs 単独復活** (2026-05-13 21:20 JST 開始、2-3 日観察)
-- override values: `docs/investigations/stage5-step1-values.yaml`
-- 次 step 計画: alloy-logs OK なら **node-exporter 単独**、その次は残り束ね
-
-外部観測:
-- Mac 側 tmux session `ping-watch` で 5 秒間隔の ICMP 死活ログ取得中 (`~/homelab-logs/ping-watch-*.log`)
-- 次の死亡時刻を秒精度で捕捉する仕込み
+- 6/5 イベントを NAS 常駐 UART/ping-watch が完全捕捉 → **ノードは生存・network データパスだけ wedge** を初めて可視化 (Issue #43 の 2026-06-10/06-11 コメント、memory `project_nvme_pcie_hang.md`)
+- 物理切り分け確定: **cable 抜き差し=復活せず / reboot=即復活** → node 内部 wedge、switch/cable 棄却
+- 容疑: RPi5 の onboard NIC (`macb`/`end0`) がぶら下がる **RP1 southbridge 経由の内部 PCIe link**。NVMe は別 PCIe ドメインなので無傷
+- **調査の穴**: 過去の AER baseline は NVMe 側 (`0001:xx`) のみ、**RP1 側 (`0000:xx`) の AER は未確認**
+- 外部観測は NAS 常駐化済 (ping-watch + UART capture、Issue #43、commit 1cc2337)。UART serial 対応確定: `029QEVEH`=w1 / `02U9PU7B`=w2 (cp は UART 無し)
+- 旧 NVMe/PCIe 段階切り分けメモ: `docs/investigations/2026-05-13-nvme-pcie-silent-hang.md`
 
 ## 重要な対策設定 (sysfs 確認可能)
 
