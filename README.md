@@ -14,12 +14,11 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 
 | Layer | Component |
 |-------|-----------|
-| OS | Talos Linux v1.13.0 |
+| OS | Talos Linux v1.13.4 |
 | Kubernetes | v1.35.2 |
-| Container Runtime | containerd 2.1.6 |
+| Container Runtime | containerd 2.2.4 |
 | CNI | Cilium 1.19.3 (kube-proxy replacement) |
 | Storage (system) | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
-| Storage (PV) | local-path-provisioner (`/opt/local-path-provisioner`) |
 | Deployment | `helm install` 直実行 (Flux 未導入、repo は HelmRelease YAML を将来用に保持) |
 
 ## Network & Access
@@ -68,18 +67,16 @@ helm install ingress-nginx ingress-nginx/ingress-nginx \
   -n ingress-nginx --create-namespace --version 4.12.1 \
   --set controller.service.type=ClusterIP
 
-# 3) local-path-provisioner
-helm install local-path-provisioner kir4h/local-path-provisioner \
-  -n local-path-storage --create-namespace --version 0.0.35 \
-  -f clusters/homelab/local-path-storage/values.yaml   # HelmRelease.spec.values を values.yaml に切り出して使う
-
-# 4) Grafana Cloud k8s-monitoring
+# 3) Grafana Cloud k8s-monitoring
 helm install grafana-k8s-monitoring grafana/k8s-monitoring \
-  -n monitoring --create-namespace --version 3.8.6 \
+  -n monitoring --create-namespace --version 3.8.8 \
   -f clusters/homelab/monitoring/values.yaml
 
-# 5) apps 群
+# 4) apps 群 (kustomize)
 kubectl apply -k clusters/homelab/apps/cloudflared/
+kubectl apply -k clusters/homelab/apps/fan-control/
+kubectl apply -k clusters/homelab/apps/fluent-bit/
+kubectl apply -k clusters/homelab/apps/nic-watchdog/
 kubectl apply -k clusters/homelab/apps/vaultwarden/
 ```
 
@@ -181,14 +178,14 @@ RPi5 向け Talos イメージは [Image Factory](https://factory.talos.dev) で
   - Extensions: なし
 - **DL**:
   ```bash
-  curl -L -o talos-arm64-rpi5-v1.13.0.raw.xz \
-    https://factory.talos.dev/image/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4/v1.13.0/metal-arm64.raw.xz
+  curl -L -o talos-arm64-rpi5-v1.13.4.raw.xz \
+    https://factory.talos.dev/image/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4/v1.13.4/metal-arm64.raw.xz
   ```
   注意: ブラウザの「ページを保存」ではなく必ず**リンク保存** or `curl` で取得する (HTML を保存すると 13KB の壊れたファイルになる)
 - **SD 焼き込み** (mac の例):
   ```bash
   diskutil unmountDisk /dev/diskN
-  xz -dc talos-arm64-rpi5-v1.13.0.raw.xz | sudo dd of=/dev/rdiskN bs=4m status=progress
+  xz -dc talos-arm64-rpi5-v1.13.4.raw.xz | sudo dd of=/dev/rdiskN bs=4m status=progress
   diskutil eject /dev/diskN
   ```
 
@@ -317,7 +314,7 @@ talosctl apply-config -n 192.168.1.101 -f worker.yaml \
 
 # 3) upgrade で UKI cmdline に extraKernelArgs を焼き込む (apply-config だけでは反映されない)
 talosctl upgrade -n 192.168.1.101 \
-  --image factory.talos.dev/metal-installer/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4:v1.13.0 \
+  --image factory.talos.dev/metal-installer/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4:v1.13.4 \
   --wait
 ```
 
