@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nic-watchdog
+  namespace: nic-watchdog
+  labels:
+    app: nic-watchdog
+spec:
+  selector:
+    matchLabels:
+      app: nic-watchdog
+  template:
+    metadata:
+      labels:
+        app: nic-watchdog
+    spec:
+      # host の end0 を直接操作するため host net namespace を共有
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # RPi5 (arm64) のみ。将来 NixOS worker が混ざっても arm64 で拾える
+      nodeSelector:
+        kubernetes.io/arch: arm64
+      # cp が最重要 (cp wedge は cluster 全滅に連鎖) なので control-plane taint も許容
+      tolerations:
+        - operator: Exists
+      priorityClassName: system-node-critical
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: nic-watchdog
+          # ethtool / ip / ss / ping を含む。tag は apply 前に arm64 で pull 可能か確認すること
+          image: nicolaka/netshoot:v0.13
+          command: ["/bin/sh", "/scripts/watchdog.sh"]
+          env:
+            # toggle = wedge 検知時に end0 を down/up して自動復旧する (安全網 ON)。
+            # observe で誤検知ゼロを確認済のため toggle を desired state とする。
+            # 発火条件は「gateway + NAS が同時に約12秒連続到達不能」と厳しく、誤発火しにくい。
+            - name: MODE
+              value: "toggle"
+            - name: IFACE
+              value: "end0"
+            - name: PROBES
+              value: "192.168.1.1 192.168.1.103"
+          securityContext:
+            capabilities:
+              # ip link set / ss -K に NET_ADMIN、ping raw socket に NET_RAW
+              add: ["NET_ADMIN", "NET_RAW"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 96Mi
+      volumes:
+        - name: scripts
+          configMap:
+            name: nic-watchdog-script
