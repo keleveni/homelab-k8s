@@ -3,8 +3,9 @@
 {
   services.postgresql = {
     enable = true;
-    package = pkgs.postgresql_16;
-    # dataDir はデフォルト /var/lib/postgresql/16 を使う (専用ディスク廃止・sda 単体)。
+    package = pkgs.postgresql_18;
+    # dataDir はデフォルト /var/lib/postgresql/18 を使う (専用ディスク廃止・sda 単体)。
+    # PG18 は Neon (18.4) と同 major で dump/restore がクリーン。
     # default だと systemd StateDirectory が postgres 所有で安全に作成し、/srv/nas 配下の
     # keleveni→postgres unsafe path transition (tmpfiles 作成拒否 → 226/NAMESPACE) を回避する。
     # バックアップは pg_dump (論理・場所非依存、Issue #57)。
@@ -50,15 +51,15 @@
     # 専用ディスク廃止 (sda 単体運用) により srv-nas.mount は存在しない。
     # /srv/nas/postgresql/16 は directories.nix の tmpfiles が boot 早期に作るので依存不要。
     postStart = lib.mkAfter ''
-      if ! ${pkgs.postgresql_16}/bin/psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'immich';" | grep -q 1; then
-        ${pkgs.postgresql_16}/bin/createdb immich
+      if ! ${pkgs.postgresql_18}/bin/psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'immich';" | grep -q 1; then
+        ${pkgs.postgresql_18}/bin/createdb immich
       fi
       # Immich 必須拡張。cube/earthdistance は superuser 必要なので
       # postgres role で事前 create しておけば、Immich migration の
       # CREATE EXTENSION IF NOT EXISTS は no-op で通る。
-      ${pkgs.postgresql_16}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS vector;'
-      ${pkgs.postgresql_16}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS cube;'
-      ${pkgs.postgresql_16}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS earthdistance;'
+      ${pkgs.postgresql_18}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS vector;'
+      ${pkgs.postgresql_18}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS cube;'
+      ${pkgs.postgresql_18}/bin/psql -d immich -c 'CREATE EXTENSION IF NOT EXISTS earthdistance;'
     '';
   };
 

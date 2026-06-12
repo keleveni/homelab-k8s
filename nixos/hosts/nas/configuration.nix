@@ -62,7 +62,7 @@
     nvme-cli
     parted
     pciutils
-    postgresql_16
+    postgresql_18
     smartmontools
     vim
   ];
