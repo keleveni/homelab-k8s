@@ -50,8 +50,7 @@ manifests / Talos patches / NixOS host config / 調査メモが入っている�
 │       ├── immich/
 │       ├── nfs-provisioner/
 │       └── vaultwarden/
-├── nixos/                        # NixOS flake host configs (nas、過去 w1 用)
-└── docs/investigations/          # 調査メモ (incident は GitHub Issue に移行済)
+└── nixos/                        # NixOS flake host configs (nas、過去 w1 用)
 ```
 
 ## Operational conventions (重要)
@@ -152,8 +151,7 @@ helm install <release> <repo>/<chart> --version <pin> \
 ## Related memos / external context
 
 - 詳細メモ: `~/.claude/projects/-Users-kodai-kumatani-ghq-github-com-kodaikumatani-homelab-k8s/memory/` 配下 (auto-memory、ユーザ profile / feedback / project state / reference)
-- 過去 incident: GitHub Issues に移行済 (docs/incidents/ は撤去、commit 2d0fd11)
-- 沈黙ハング詳細: `docs/investigations/2026-05-13-nvme-pcie-silent-hang.md`
+- 過去 incident / 調査メモ: GitHub Issues に集約 (docs/incidents・docs/investigations とも撤去済、沈黙ハング調査メモは Issue #43 に全文 archive)
 - NAS / NixOS GitOps: `nixos/` + memory `project_nas_gitops.md`
 
 ## 質問 / 不確実な点があれば user に確認
