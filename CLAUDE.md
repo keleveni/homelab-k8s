@@ -103,7 +103,7 @@ manifests / Talos patches / NixOS host config / 調査メモが入っている�
 - 容疑: RPi5 の onboard NIC (`macb`/`end0`) がぶら下がる **RP1 southbridge 経由の内部 PCIe link**。NVMe は別 PCIe ドメインなので無傷
 - **調査の穴**: 過去の AER baseline は NVMe 側 (`0001:xx`) のみ、**RP1 側 (`0000:xx`) の AER は未確認**
 - 外部観測は NAS 常駐化済 (ping-watch + UART capture、Issue #43、commit 1cc2337)。UART serial 対応確定: `029QEVEH`=w1 / `02U9PU7B`=w2 (cp は UART 無し)
-- 旧 NVMe/PCIe 段階切り分けメモ: `docs/investigations/2026-05-13-nvme-pcie-silent-hang.md`
+- 旧 NVMe/PCIe 段階切り分けメモ: Issue #43 に全文 archive (docs/investigations は撤去)
 
 ## 重要な対策設定 (sysfs 確認可能)
 
@@ -115,7 +115,7 @@ talosctl list /sys/bus/pci/devices/0001:01:00.0/link/ -n 192.168.1.100
 # → 空 (l1_aspm 等が無い) = ASPM 完全 disable
 ```
 
-これらは idle 由来 wedge を防ぐが、active trigger には効かない (詳細は investigation doc)。
+これらは idle 由来 wedge を防ぐが、active trigger には効かない (詳細は Issue #43)。
 
 ## 参考コマンド
 
