@@ -6,7 +6,9 @@ metadata:
   labels:
     app: immich-server
 spec:
-  replicas: 2
+  # homelab では 1 で十分。2 replica + podAntiAffinity(required) + maxSurge:1 だと
+  # worker 2 台に rev1 が居座り 3 個目の surge pod が置けず rollout がデッドロックする。
+  replicas: 1
   strategy:
     type: RollingUpdate
     rollingUpdate:
