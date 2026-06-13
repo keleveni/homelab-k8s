@@ -44,6 +44,8 @@ clusterMetrics:
         - node_hwmon_sensor_label
         - node_thermal_zone_temp
         - node_hwmon_in_lcrit_alarm_volts
+        # Issue #43: end0 carrier/link 状態。wedge 中も up=1 なら link 層を棄却できる
+        - node_network_up
 
 clusterEvents:
   enabled: true
