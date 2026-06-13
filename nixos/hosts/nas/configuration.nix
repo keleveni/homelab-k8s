@@ -6,6 +6,7 @@
     ../../modules/common/ssh.nix
     ../../modules/cd/auto-rebuild.nix
     ../../modules/database/postgresql.nix
+    ../../modules/database/restic-backup.nix
     ../../modules/nas/directories.nix
     ../../modules/nas/nfs.nix
     ../../modules/nas/storage.nix
@@ -63,6 +64,7 @@
     parted
     pciutils
     postgresql_18
+    restic          # 手動リストア/snapshots 確認用 (Issue #57 バックアップ)
     smartmontools
     vim
   ];
