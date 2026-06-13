@@ -49,7 +49,15 @@
 
   systemd.services.postgresql = {
     # 専用ディスク廃止 (sda 単体運用) により srv-nas.mount は存在しない。
-    # /srv/nas/postgresql/16 は directories.nix の tmpfiles が boot 早期に作るので依存不要。
+    # dataDir は StateDirectory (/var/lib/postgresql/18) なので mount 依存も不要。
+    #
+    # Issue #46: network-online.target を待たないと、boot 直後 192.168.1.103 が IF に
+    # 未 assign の瞬間に postgres が起動し bind(.103, 5432) が EADDRNOTAVAIL で失敗 →
+    # warning だけ残して 127.0.0.1 のみ listen で継続 → immich/vaultwarden が
+    # ECONNREFUSED で crashloop する。NAS は NetworkManager 運用なので
+    # network-online.target は NetworkManager-wait-online.service で満たされる。
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
     postStart = lib.mkAfter ''
       if ! ${pkgs.postgresql_18}/bin/psql -tAc "SELECT 1 FROM pg_database WHERE datname = 'immich';" | grep -q 1; then
         ${pkgs.postgresql_18}/bin/createdb immich
