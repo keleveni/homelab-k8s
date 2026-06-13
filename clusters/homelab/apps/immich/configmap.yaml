@@ -8,7 +8,10 @@ data:
   REDIS_PORT: "6379"
   IMMICH_MACHINE_LEARNING_URL: "http://immich-machine-learning:3003"
   IMMICH_LOG_LEVEL: "log"
-  # 多言語 (日本語) 対応 CLIP モデル。Pareto Optimal で recall 83.95% トップ。
-  # 重いので ML の memory limit を 5Gi に上げてある (実測 4014 MiB)。
-  MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: "XLM-Roberta-Large-ViT-H-14__frozen_laion5b_s13b_b90k"
-  MACHINE_LEARNING_PRELOAD__CLIP__VISUAL: "XLM-Roberta-Large-ViT-H-14__frozen_laion5b_s13b_b90k"
+  # 多言語 (日本語) 対応 CLIP モデル。RPi5 (CPU 推論・2 worker・各 ~5Gi、他 workload と同居)
+  # 向けに軽量な ViT-B-32 系を採用。Large-ViT-H-14 は recall は高いが CPU で激遅 + 5Gi で
+  # OOM 寄りになり全件 index が現実的に終わらないため見送り (2026-06 immich 復旧時)。
+  # ※ この preload は管理画面 Settings→Machine Learning→Smart Search の CLIP モデルと
+  #    必ず一致させること。ズレると2モデル同時ロードで OOM する。
+  MACHINE_LEARNING_PRELOAD__CLIP__TEXTUAL: "XLM-Roberta-Base-ViT-B-32__laion5b_s13b_b90k"
+  MACHINE_LEARNING_PRELOAD__CLIP__VISUAL: "XLM-Roberta-Base-ViT-B-32__laion5b_s13b_b90k"
