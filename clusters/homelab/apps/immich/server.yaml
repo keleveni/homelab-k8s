@@ -56,9 +56,11 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 512Mi
+            # 大量 import 後のジョブ backlog 一斉処理 (サムネ生成等) で 1Gi だと
+            # 起動直後に OOMKilled crashloop した (#44 移行で 4307 枚追加時)。2Gi に引き上げ。
             limits:
-              memory: 1Gi
+              memory: 2Gi
           livenessProbe:
             httpGet:
               path: /api/server/ping
