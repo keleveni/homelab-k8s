@@ -66,7 +66,10 @@ spec:
               cpu: 500m
               memory: 2Gi
             limits:
-              cpu: 2000m
+              # RPi5 4 コアのうち 3 コアまで使わせて smart search/顔検出の indexing を高速化。
+              # 残り 1 コアは kubelet/cilium/system 用に確保 (4000m にすると CPU 飢餓で
+              # ノード不安定リスク)。2000m だと node CPU が 50% 頭打ちだった。
+              cpu: 3000m
               memory: 5Gi
           livenessProbe:
             httpGet:
