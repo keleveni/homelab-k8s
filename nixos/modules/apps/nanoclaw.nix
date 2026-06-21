@@ -1,0 +1,107 @@
+# NanoClaw + Gemini を nas で 24/365 常駐させる module。
+#
+# nanoclaw は docker 前提の可変 Node アプリ (agent ごとに sibling コンテナを
+# `docker run` で起動、host<->agent は共有 FS 上の SQLite 2本で IPC) で、
+# K8s 非対応。よって Talos ではなく普通の Linux ホストである nas に、
+# 完全 Nix パッケージ化せず「fork の checkout + systemd + docker」形で載せる。
+#
+# 設計の全文・経緯・リスク: homelab-k8s#65
+#
+# 更新は2系統:
+#   - この module (docker 有効化 / toolchain / systemd unit) は homelab-k8s GitOps
+#   - nanoclaw アプリ本体は fork (kodaikumatani/nanoclaw) を preStart で git pull
+#
+# secret (.env: GEMINI_API_KEY / TELEGRAM_BOT_TOKEN / NANOCLAW_NATIVE_CREDENTIALS /
+# OPENCODE_* 設定) は age 暗号化して repo に commit (nixos/secrets/nanoclaw.env.age)。
+#   - 暗号化先 = nas の SSH host 鍵 (ssh-ed25519) + user の age 鍵。
+#   - 復号 = preStart が root 権限で `age -d -i /etc/ssh/ssh_host_ed25519_key`。
+#   鍵配布も nas 手動操作も不要 (sops-nix を使わないので flake.lock 変更も不要)。
+#
+# data/ (Telegram ペアリング・group memory) は引っ越さない。nas で再ペアリングする
+# 前提 (PoC clone は Colima ローカルで、状態移送には privileged な nas 書き込みが
+# 必要だったため見送り。pairing は Telegram から再度行えば数分)。
+{ config, pkgs, lib, ... }:
+
+let
+  # fork は public なので HTTPS の read-only clone で足りる (deploy key 不要)。
+  # private 化したくなったら git+ssh + deploy key に切替える。
+  repoUrl = "https://github.com/kodaikumatani/nanoclaw.git";
+  stateDir = "/var/lib/nanoclaw";
+  checkout = "${stateDir}/app";
+  # age 暗号化済 .env (nix store にコピーされる)。host 鍵で preStart が復号。
+  encEnv = ../../secrets/nanoclaw.env.age;
+  hostKey = "/etc/ssh/ssh_host_ed25519_key";
+in
+{
+  # nanoclaw が agent コンテナを spawn するための docker daemon。
+  # nas は普通の Linux ホストなので素直に入る (Talos の containerd 制約が無い)。
+  virtualisation.docker.enable = true;
+
+  systemd.services.nanoclaw = {
+    description = "NanoClaw + Gemini personal assistant (Telegram, via OpenCode/Gemini)";
+    after = [ "network-online.target" "docker.service" ];
+    wants = [ "network-online.target" ];
+    requires = [ "docker.service" ];
+    wantedBy = [ "multi-user.target" ];
+
+    # host プロセスの build/run と agent image build (./container/build.sh)、
+    # および .env の age 復号に必要。bun は agent image build context で使われる。
+    path = with pkgs; [
+      nodejs_22
+      pnpm
+      bun
+      git
+      docker
+      age
+      coreutils
+      bash
+      gnused
+      gnugrep
+    ];
+
+    environment = {
+      HOME = stateDir; # pnpm/bun/node のキャッシュ書き込み先
+    };
+
+    serviceConfig = {
+      Type = "simple";
+      WorkingDirectory = checkout;
+      StateDirectory = "nanoclaw"; # /var/lib/nanoclaw を mode 0700 で用意
+      Restart = "on-failure";
+      RestartSec = "10s";
+      TimeoutStartSec = "600"; # 初回 pnpm install + agent image build は時間がかかる
+      # 注: agent は docker で別 cgroup に spawn されるため、ここの MemoryMax 等では
+      #     縛れない。agent 同時数/上限は nanoclaw 側の設定で締める (要追検討、#65)。
+    };
+
+    # 起動前に fork を main へ同期 → secret を復号 → build。
+    # git reset --hard は tracked のみ対象なので、gitignore された data/ groups/ logs/
+    # (= 稼働中の SQLite・セッション・ログ) は破壊しない。
+    preStart = ''
+      set -euo pipefail
+
+      # 1) コード同期 (fork)
+      if [ ! -d "${checkout}/.git" ]; then
+        git clone "${repoUrl}" "${checkout}"
+      else
+        git -C "${checkout}" fetch --prune origin
+        git -C "${checkout}" reset --hard origin/main
+      fi
+
+      # 2) secret を nas host 鍵で復号し、checkout 直下の .env に展開 (mode 600)
+      umask 077
+      age -d -i "${hostKey}" -o "${checkout}/.env" "${encEnv}"
+      chmod 600 "${checkout}/.env"
+
+      # 3) build (host + agent image)
+      cd "${checkout}"
+      pnpm install --frozen-lockfile
+      pnpm build
+      ./container/build.sh
+    '';
+
+    script = ''
+      exec node dist/index.js
+    '';
+  };
+}
