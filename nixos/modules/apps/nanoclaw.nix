@@ -117,4 +117,45 @@ in
       exec node dist/index.js
     '';
   };
+
+  # 最初の agent group を 1 回だけ bootstrap する oneshot。
+  # nanoclaw は data/ (Telegram ペアリング・group) を引っ越していないため、
+  # 起動直後は「agent group 未設定」で DM に応答しない (Channel registration
+  # skipped — Run /init-first-agent)。`/init-first-agent` の実体は
+  # scripts/init-first-agent.ts で、稼働中サービスの CLI socket 経由で welcome を
+  # 流すため service 稼働が前提。root が必要で keleveni では実行できないので
+  # ここで宣言的に実行する。owner identity は暗号化 .env の OWNER_* から取得。
+  # sentinel で 1 回だけ (welcome DM の連投防止)。
+  systemd.services.nanoclaw-init-first-agent = {
+    description = "Bootstrap NanoClaw first agent group (one-time)";
+    after = [ "nanoclaw.service" ];
+    requires = [ "nanoclaw.service" ];
+    wantedBy = [ "multi-user.target" ];
+    # sentinel があればスキップ (再 boot/再 deploy で再実行しない)。
+    unitConfig.ConditionPathExists = "!${stateDir}/.first-agent-initialized";
+    path = with pkgs; [ nodejs_22 pnpm coreutils ];
+    environment = { HOME = stateDir; };
+    serviceConfig = {
+      Type = "oneshot";
+      WorkingDirectory = checkout;
+      RemainAfterExit = true;
+      # 復号済 .env (nanoclaw.service の preStart が生成) から OWNER_* を読む。
+      EnvironmentFile = "-${checkout}/.env";
+    };
+    script = ''
+      set -euo pipefail
+      # 稼働中サービスの CLI socket を待つ (welcome の hand-off に必要)
+      for _ in $(seq 1 60); do
+        [ -S "${checkout}/data/ncl.sock" ] && break
+        sleep 2
+      done
+      pnpm exec tsx scripts/init-first-agent.ts \
+        --channel telegram \
+        --user-id "$OWNER_USER_ID" \
+        --platform-id "$OWNER_PLATFORM_ID" \
+        --display-name "$OWNER_DISPLAY_NAME" \
+        --agent-name "Andy"
+      touch "${stateDir}/.first-agent-initialized"
+    '';
+  };
 }
