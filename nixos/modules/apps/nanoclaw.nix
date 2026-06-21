@@ -100,6 +100,12 @@ in
       pnpm install --frozen-lockfile
       pnpm build
       bash ./container/build.sh
+
+      # 4) upgrade tripwire を解除。nanoclaw は「sanctioned な upgrade flow 以外
+      #    (= 生 git pull) で更新された install」を起動拒否する。本構成では GitOps +
+      #    preStart の git reset が正規の更新者なので、marker を毎回 set して通す
+      #    (idempotent。code version が変わっても現行に追従)。
+      pnpm exec tsx scripts/upgrade-state.ts set
     '';
 
     script = ''
