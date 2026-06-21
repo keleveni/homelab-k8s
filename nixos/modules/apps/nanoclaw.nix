@@ -7,35 +7,84 @@
 #
 # 設計の全文・経緯・リスク: homelab-k8s#65
 #
+# 【非 root 実行が必須】nanoclaw は agent コンテナを `--user <hostUid>:<hostGid>`
+# で起動するが、container-runner は hostUid が 0/1000 のとき --user を付けず
+# image 既定の `node`(uid1000) で動かす。root(0) 実行だと session の SQLite が
+# root 所有になりコンテナ(node)が書けず "readonly database" で落ちる。よって
+# 専用の非 root user `nanoclaw` (uid は system 範囲 = 0/1000 以外) で動かし、
+# docker group で docker socket にアクセスする。
+#
 # 更新は2系統:
-#   - この module (docker 有効化 / toolchain / systemd unit) は homelab-k8s GitOps
+#   - この module (docker / user / systemd unit) は homelab-k8s GitOps
 #   - nanoclaw アプリ本体は fork (kodaikumatani/nanoclaw) を preStart で git pull
 #
-# secret (.env: GEMINI_API_KEY / TELEGRAM_BOT_TOKEN / NANOCLAW_NATIVE_CREDENTIALS /
-# OPENCODE_* 設定) は age 暗号化して repo に commit (nixos/secrets/nanoclaw.env.age)。
+# secret (.env: GEMINI_API_KEY / TELEGRAM_BOT_TOKEN / OPENCODE_* / OWNER_*) は
+# age 暗号化して repo に commit (nixos/secrets/nanoclaw.env.age)。
 #   - 暗号化先 = nas の SSH host 鍵 (ssh-ed25519) + user の age 鍵。
-#   - 復号 = preStart が root 権限で `age -d -i /etc/ssh/ssh_host_ed25519_key`。
+#   - 復号は preStart の root step が `age -d -i /etc/ssh/ssh_host_ed25519_key`。
 #   鍵配布も nas 手動操作も不要 (sops-nix を使わないので flake.lock 変更も不要)。
 #
-# data/ (Telegram ペアリング・group memory) は引っ越さない。nas で再ペアリングする
-# 前提 (PoC clone は Colima ローカルで、状態移送には privileged な nas 書き込みが
-# 必要だったため見送り。pairing は Telegram から再度行えば数分)。
+# data/ (Telegram ペアリング・group memory) は引っ越さず、起動後に oneshot が
+# scripts/init-first-agent.ts で最初の agent group を作り provider=opencode に
+# 設定する (暗号化 .env の OWNER_* を使用)。
 { config, pkgs, lib, ... }:
 
 let
-  # fork は public なので HTTPS の read-only clone で足りる (deploy key 不要)。
-  # private 化したくなったら git+ssh + deploy key に切替える。
   repoUrl = "https://github.com/kodaikumatani/nanoclaw.git";
+  user = "nanoclaw";
   stateDir = "/var/lib/nanoclaw";
   checkout = "${stateDir}/app";
-  # age 暗号化済 .env (nix store にコピーされる)。host 鍵で preStart が復号。
   encEnv = ../../secrets/nanoclaw.env.age;
   hostKey = "/etc/ssh/ssh_host_ed25519_key";
+
+  # preStart: 復号は host 鍵が要るので root、それ以外は nanoclaw user。
+  preRoot = pkgs.writeShellScript "nanoclaw-pre-root" ''
+    set -euo pipefail
+    # 過去 root 実行で作られた state の所有権を是正 (初回の非root化時のみ実走)。
+    # StateDirectory が stateDir 直下を先に user 所有にするため、判定は checkout で。
+    if [ "$(stat -c %U "${checkout}" 2>/dev/null || echo x)" != "${user}" ]; then
+      chown -R ${user}:${user} "${stateDir}"
+    fi
+    # secret を host 鍵で復号 → nanoclaw が読める固定パスへ
+    age -d -i "${hostKey}" -o "${stateDir}/secrets.env" "${encEnv}"
+    chown ${user}:${user} "${stateDir}/secrets.env"
+    chmod 600 "${stateDir}/secrets.env"
+  '';
+
+  preUser = pkgs.writeShellScript "nanoclaw-pre-user" ''
+    set -euo pipefail
+    # 1) コード同期 (fork)
+    if [ ! -d "${checkout}/.git" ]; then
+      git clone "${repoUrl}" "${checkout}"
+    else
+      git -C "${checkout}" fetch --prune origin
+      git -C "${checkout}" reset --hard origin/main
+    fi
+    # 2) 復号済 secret を checkout の .env に展開 (nanoclaw が cwd の .env を読む)
+    install -m600 "${stateDir}/secrets.env" "${checkout}/.env"
+    cd "${checkout}"
+    # 3) build (host + agent image)。build.sh の #!/bin/bash は NixOS に無いので
+    #    PATH 上の bash で明示実行 (fork は無改造)。
+    pnpm install --frozen-lockfile
+    pnpm build
+    bash ./container/build.sh
+    # 4) upgrade tripwire 解除 (GitOps + git reset が正規の更新者なので marker を set)
+    pnpm exec tsx scripts/upgrade-state.ts set
+    # 5) circuit breaker クリア (再起動は systemd が管理、内部バックオフは不要)
+    rm -f "${checkout}/data/circuit-breaker.json"
+  '';
 in
 {
-  # nanoclaw が agent コンテナを spawn するための docker daemon。
-  # nas は普通の Linux ホストなので素直に入る (Talos の containerd 制約が無い)。
   virtualisation.docker.enable = true;
+
+  users.groups.${user} = { };
+  users.users.${user} = {
+    isSystemUser = true;
+    group = user;
+    extraGroups = [ "docker" ]; # docker socket アクセス
+    home = stateDir;
+    description = "NanoClaw service user";
+  };
 
   systemd.services.nanoclaw = {
     description = "NanoClaw + Gemini personal assistant (Telegram, via OpenCode/Gemini)";
@@ -44,118 +93,70 @@ in
     requires = [ "docker.service" ];
     wantedBy = [ "multi-user.target" ];
 
-    # host プロセスの build/run と agent image build (./container/build.sh)、
-    # および .env の age 復号に必要。bun は agent image build context で使われる。
-    path = with pkgs; [
-      nodejs_22
-      pnpm
-      bun
-      git
-      docker
-      age
-      coreutils
-      bash
-      gnused
-      gnugrep
-    ];
-
-    environment = {
-      HOME = stateDir; # pnpm/bun/node のキャッシュ書き込み先
-    };
+    path = with pkgs; [ nodejs_22 pnpm bun git docker age coreutils bash gnused gnugrep ];
+    environment.HOME = stateDir;
 
     serviceConfig = {
       Type = "simple";
+      User = user;
+      Group = user;
       WorkingDirectory = checkout;
-      StateDirectory = "nanoclaw"; # /var/lib/nanoclaw を mode 0700 で用意
+      StateDirectory = "nanoclaw"; # /var/lib/nanoclaw を user 所有で用意
       Restart = "on-failure";
       RestartSec = "10s";
-      TimeoutStartSec = "600"; # 初回 pnpm install + agent image build は時間がかかる
-      # 注: agent は docker で別 cgroup に spawn されるため、ここの MemoryMax 等では
-      #     縛れない。agent 同時数/上限は nanoclaw 側の設定で締める (要追検討、#65)。
+      TimeoutStartSec = "600";
+      # 復号(root) → build(nanoclaw) の順。"+" は root で実行。
+      ExecStartPre = [ "+${preRoot}" "${preUser}" ];
     };
 
-    # 起動前に fork を main へ同期 → secret を復号 → build。
-    # git reset --hard は tracked のみ対象なので、gitignore された data/ groups/ logs/
-    # (= 稼働中の SQLite・セッション・ログ) は破壊しない。
-    preStart = ''
-      set -euo pipefail
-
-      # 1) コード同期 (fork)
-      if [ ! -d "${checkout}/.git" ]; then
-        git clone "${repoUrl}" "${checkout}"
-      else
-        git -C "${checkout}" fetch --prune origin
-        git -C "${checkout}" reset --hard origin/main
-      fi
-
-      # 2) secret を nas host 鍵で復号し、checkout 直下の .env に展開 (mode 600)
-      umask 077
-      age -d -i "${hostKey}" -o "${checkout}/.env" "${encEnv}"
-      chmod 600 "${checkout}/.env"
-
-      # 3) build (host + agent image)
-      # build.sh の shebang は #!/bin/bash だが NixOS に /bin/bash は無いので、
-      # PATH 上の bash で明示実行して shebang を回避する (fork は無改造のまま)。
-      cd "${checkout}"
-      pnpm install --frozen-lockfile
-      pnpm build
-      bash ./container/build.sh
-
-      # 4) upgrade tripwire を解除。nanoclaw は「sanctioned な upgrade flow 以外
-      #    (= 生 git pull) で更新された install」を起動拒否する。本構成では GitOps +
-      #    preStart の git reset が正規の更新者なので、marker を毎回 set して通す
-      #    (idempotent。code version が変わっても現行に追従)。
-      pnpm exec tsx scripts/upgrade-state.ts set
-
-      # 5) circuit breaker をクリア。nanoclaw は連続クラッシュ時に自己バックオフ
-      #    (最大 900s) するが、本構成では systemd の Restart=on-failure が再起動を
-      #    管理するので不要・むしろ起動を阻害する。毎回消して即起動にする。
-      rm -f "${checkout}/data/circuit-breaker.json"
-    '';
-
-    script = ''
-      exec node dist/index.js
-    '';
+    script = "exec node dist/index.js";
   };
 
-  # 最初の agent group を 1 回だけ bootstrap する oneshot。
-  # nanoclaw は data/ (Telegram ペアリング・group) を引っ越していないため、
-  # 起動直後は「agent group 未設定」で DM に応答しない (Channel registration
-  # skipped — Run /init-first-agent)。`/init-first-agent` の実体は
-  # scripts/init-first-agent.ts で、稼働中サービスの CLI socket 経由で welcome を
-  # 流すため service 稼働が前提。root が必要で keleveni では実行できないので
-  # ここで宣言的に実行する。owner identity は暗号化 .env の OWNER_* から取得。
-  # sentinel で 1 回だけ (welcome DM の連投防止)。
+  # 最初の agent group を bootstrap し、provider を opencode(Gemini) にする oneshot。
+  # data/ を引っ越していないため初回は agent group 未設定 → DM 無応答。
+  # init-first-agent は service 稼働中の CLI socket 経由で動くので After=nanoclaw。
+  # init+welcome は sentinel で1回だけ。provider 設定は冪等なので毎回実行して
+  # 確実に opencode にする (init が作る group は既定 claude のため)。
   systemd.services.nanoclaw-init-first-agent = {
-    description = "Bootstrap NanoClaw first agent group (one-time)";
+    description = "Bootstrap NanoClaw first agent group + set Gemini provider";
     after = [ "nanoclaw.service" ];
     requires = [ "nanoclaw.service" ];
     wantedBy = [ "multi-user.target" ];
-    # sentinel があればスキップ (再 boot/再 deploy で再実行しない)。
-    unitConfig.ConditionPathExists = "!${stateDir}/.first-agent-initialized";
-    path = with pkgs; [ nodejs_22 pnpm coreutils ];
-    environment = { HOME = stateDir; };
+    path = with pkgs; [ nodejs_22 pnpm coreutils bash ];
+    environment.HOME = stateDir;
     serviceConfig = {
       Type = "oneshot";
+      User = user;
+      Group = user;
       WorkingDirectory = checkout;
       RemainAfterExit = true;
-      # 復号済 .env (nanoclaw.service の preStart が生成) から OWNER_* を読む。
-      EnvironmentFile = "-${checkout}/.env";
+      EnvironmentFile = "-${checkout}/.env"; # OWNER_* を参照
     };
     script = ''
       set -euo pipefail
-      # 稼働中サービスの CLI socket を待つ (welcome の hand-off に必要)
+      # 稼働中サービスの CLI socket を待つ
       for _ in $(seq 1 60); do
         [ -S "${checkout}/data/ncl.sock" ] && break
         sleep 2
       done
-      pnpm exec tsx scripts/init-first-agent.ts \
-        --channel telegram \
-        --user-id "$OWNER_USER_ID" \
-        --platform-id "$OWNER_PLATFORM_ID" \
-        --display-name "$OWNER_DISPLAY_NAME" \
-        --agent-name "Andy"
-      touch "${stateDir}/.first-agent-initialized"
+
+      # 初回のみ agent group 作成 + welcome (sentinel で連投防止)
+      if [ ! -e "${stateDir}/.first-agent-initialized" ]; then
+        pnpm exec tsx scripts/init-first-agent.ts \
+          --channel telegram \
+          --user-id "$OWNER_USER_ID" \
+          --platform-id "$OWNER_PLATFORM_ID" \
+          --display-name "$OWNER_DISPLAY_NAME" \
+          --agent-name "Andy"
+        touch "${stateDir}/.first-agent-initialized"
+      fi
+
+      # provider を opencode(Gemini) に設定 (冪等)。init 生成 group は既定 claude。
+      GID=$(pnpm --silent ncl group list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const a=Array.isArray(j)?j:(j.data||j.groups||j.rows||[]);const g=a.find(x=>String(x.folder||"").startsWith("dm-with-"))||a[0]||{};process.stdout.write(String(g.id||g.agent_group_id||""))}catch(e){}})' || true)
+      if [ -n "''${GID:-}" ]; then
+        pnpm ncl group config update --id "$GID" --provider opencode || true
+        pnpm ncl group restart --id "$GID" || true
+      fi
     '';
   };
 }
