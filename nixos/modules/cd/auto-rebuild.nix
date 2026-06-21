@@ -12,8 +12,8 @@
 # を全部やってくれるので、shell script の手数が一気に減る。
 #
 # host の振り分けは config.networking.hostName を flake attribute に渡すだけで
-# 完了するため、nas / pi5-w1 / 将来追加する host で同じ module をそのまま
-# import できる (configRelPath を埋め込まなくて良い)。
+# 完了するため、nas / 将来追加する host で同じ module をそのまま import できる
+# (configRelPath を埋め込まなくて良い)。
 { config, pkgs, ... }:
 
 let
