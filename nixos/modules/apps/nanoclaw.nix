@@ -152,10 +152,16 @@ in
       fi
 
       # provider を opencode(Gemini) に設定 (冪等)。init 生成 group は既定 claude。
-      GID=$(pnpm --silent ncl group list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const a=Array.isArray(j)?j:(j.data||j.groups||j.rows||[]);const g=a.find(x=>String(x.folder||"").startsWith("dm-with-"))||a[0]||{};process.stdout.write(String(g.id||g.agent_group_id||""))}catch(e){}})' || true)
+      # CLI コマンドは複数形リソース名 (groups-list 等)。pnpm script 経由だと --json
+      # の取り違えがあるので client.ts を直叩きする。
+      ncl() { pnpm exec tsx src/cli/client.ts "$@"; }
+      GID=$(ncl groups list --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{const j=JSON.parse(s);const a=Array.isArray(j)?j:(j.data||j.groups||j.rows||[]);const g=a.find(x=>String(x.folder||"").startsWith("dm-with-"))||a[0]||{};process.stdout.write(String(g.id||g.agent_group_id||""))}catch(e){}})' || true)
       if [ -n "''${GID:-}" ]; then
-        pnpm ncl group config update --id "$GID" --provider opencode || true
-        pnpm ncl group restart --id "$GID" || true
+        ncl groups config update --id "$GID" --provider opencode || true
+        ncl groups restart --id "$GID" || true
+        echo "nanoclaw: set provider=opencode for group $GID"
+      else
+        echo "nanoclaw: WARN could not resolve agent group id; provider not set" >&2
       fi
     '';
   };
