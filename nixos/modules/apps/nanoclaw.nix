@@ -94,10 +94,12 @@ in
       chmod 600 "${checkout}/.env"
 
       # 3) build (host + agent image)
+      # build.sh の shebang は #!/bin/bash だが NixOS に /bin/bash は無いので、
+      # PATH 上の bash で明示実行して shebang を回避する (fork は無改造のまま)。
       cd "${checkout}"
       pnpm install --frozen-lockfile
       pnpm build
-      ./container/build.sh
+      bash ./container/build.sh
     '';
 
     script = ''
