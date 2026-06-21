@@ -12,6 +12,7 @@
     ../../modules/nas/storage.nix
     ../../modules/experiment/uart-capture.nix
     ../../modules/experiment/ping-watch.nix
+    ../../modules/apps/nanoclaw.nix
   ];
 
   # Issue #43 沈黙ハング観測: w1/w2 の Talos UART を NAS で 24/7 capture。
