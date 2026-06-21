@@ -106,6 +106,11 @@ in
       #    preStart の git reset が正規の更新者なので、marker を毎回 set して通す
       #    (idempotent。code version が変わっても現行に追従)。
       pnpm exec tsx scripts/upgrade-state.ts set
+
+      # 5) circuit breaker をクリア。nanoclaw は連続クラッシュ時に自己バックオフ
+      #    (最大 900s) するが、本構成では systemd の Restart=on-failure が再起動を
+      #    管理するので不要・むしろ起動を阻害する。毎回消して即起動にする。
+      rm -f "${checkout}/data/circuit-breaker.json"
     '';
 
     script = ''
