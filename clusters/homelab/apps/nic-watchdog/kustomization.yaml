@@ -4,3 +4,11 @@ resources:
   - namespace.yaml
   - configmap.yaml
   - daemonset.yaml
+  # [experiment #75] w2 だけ observe で wedge を温存観測。検証完了後はこの行を削除。
+  - daemonset-observe-w2.yaml
+# [experiment #75] 本体 toggle DS から w2 を除外。検証完了後はこのブロックを削除。
+patches:
+  - path: experiment-exclude-w2.yaml
+    target:
+      kind: DaemonSet
+      name: nic-watchdog

@@ -1,0 +1,20 @@
+# [experiment #75] 本体 nic-watchdog (MODE=toggle) を w2 から除外する kustomize strategic-merge patch。
+# w2 では観測専用の nic-watchdog-observe (daemonset-observe-w2.yaml) を代わりに走らせるため。
+# cp / w1 は引き続き toggle のまま (安全網維持)。検証完了後は本ファイルを削除して原状復帰。
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nic-watchdog
+  namespace: nic-watchdog
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: kubernetes.io/hostname
+                    operator: NotIn
+                    values:
+                      - pi5-w2

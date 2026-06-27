@@ -1,0 +1,66 @@
+# [experiment #75] w2 だけ wedge を「観測のみ」する DaemonSet。
+#
+# 本体 nic-watchdog (MODE=toggle) は wedge を ~12s で自動復旧してしまい観測対象が消えるため、
+# 実験ノード w2 では toggle を止めて observe (検知してログするだけ) で放置する。
+# 同 ns / 同 configmap (nic-watchdog-script) を再利用し、env の MODE だけ observe に上書き。
+#
+# 本体 DaemonSet からは experiment-exclude-w2.yaml (kustomize patch) で w2 を除外しているので、
+# w2 上で toggle と observe が二重起動することはない。
+# 検証完了後は本ファイルと experiment-exclude-w2.yaml を削除し、kustomization.yaml の
+# 実験用 2 ブロックを消せば single (全ノード toggle) に原状復帰する。
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: nic-watchdog-observe
+  namespace: nic-watchdog
+  labels:
+    app: nic-watchdog
+    variant: observe
+spec:
+  selector:
+    matchLabels:
+      app: nic-watchdog
+      variant: observe
+  template:
+    metadata:
+      labels:
+        app: nic-watchdog
+        variant: observe
+    spec:
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # 実験ノード w2 のみに固定 (hostname は HostnameConfig で静的固定済)
+      nodeSelector:
+        kubernetes.io/hostname: pi5-w2
+      tolerations:
+        - operator: Exists
+      priorityClassName: system-node-critical
+      terminationGracePeriodSeconds: 5
+      containers:
+        - name: nic-watchdog
+          image: nicolaka/netshoot:v0.13
+          command: ["/bin/sh", "/scripts/watchdog.sh"]
+          env:
+            # observe = 検知してログするだけ。end0 を toggle しない (wedge を温存して観測)。
+            - name: MODE
+              value: "observe"
+            - name: IFACE
+              value: "end0"
+            - name: PROBES
+              value: "192.168.1.1 192.168.1.103"
+          securityContext:
+            capabilities:
+              add: ["NET_ADMIN", "NET_RAW"]
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 96Mi
+      volumes:
+        - name: scripts
+          configMap:
+            name: nic-watchdog-script

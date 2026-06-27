@@ -1,0 +1,20 @@
+# [experiment #75] w2 専用: PCIe ASPM を再有効化して network wedge への寄与を検証する。
+#
+# 共通の kernel-args.yaml の「代わりに」 w2 の apply-config へ渡す patch。
+# 理由: `pcie_aspm=off` は append override では無効化できない (kernel が aspm_disabled=1 を
+#       立て policy が read-only になり、後続の pcie_aspm.policy= や =force でも復帰しない)。
+#       よって cmdline から pcie_aspm=off を物理的に外す = その行を含まない patch を渡す必要がある。
+#
+# 変更点は ASPM のみに限定 (反証実験のため変数を 1 つに絞る):
+#   - `pcie_aspm=off` を削除
+#   - `pcie_aspm.policy=powersave` を追加 (RPi5 root port が広告する L1 をネゴさせる)
+#   - nvme_core.default_ps_max_latency_us=0 は据え置き (NVMe 側は変えない)
+#
+# 適用後 `talosctl upgrade` で UKI cmdline に焼き込み必須 (apply-config だけでは反映されない)。
+# 検証完了後は本ファイルを削除し、共通 kernel-args.yaml で w2 を再 apply + upgrade して原状復帰。
+machine:
+  install:
+    extraKernelArgs:
+      - pcie_aspm.policy=powersave
+      - nvme_core.default_ps_max_latency_us=0
+    grubUseUKICmdline: false
