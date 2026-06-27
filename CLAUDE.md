@@ -29,7 +29,6 @@ manifests / Talos patches / NixOS host config / 調査メモが入っている�
 ├── worker.yaml                   # Talos worker machine config (生成済)
 ├── talosconfig                   # talosctl 設定
 ├── secrets.yaml                  # Talos secrets (絶対に再生成しない)
-├── flake.nix / flake.lock        # NixOS flake (nas + 将来用 worker module)
 ├── talos/patches/                # Talos machine config patches
 │   ├── cilium.yaml               # default CNI / kube-proxy 無効化
 │   ├── kernel-args.yaml          # pcie_aspm=off + nvme_core.default_ps_max_latency_us=0
@@ -50,7 +49,10 @@ manifests / Talos patches / NixOS host config / 調査メモが入っている�
 │       ├── immich/
 │       ├── nfs-provisioner/
 │       └── vaultwarden/
-└── nixos/                        # NixOS flake host configs (nas、過去 w1 用)
+└── nixos/                        # NixOS flake (flake.nix/flake.lock + nas host config)
+    ├── flake.nix / flake.lock    # NixOS flake (flake URL は ?dir=nixos で参照)
+    ├── hosts/nas/                # nas host config
+    └── modules/                  # cd (auto-rebuild) / database / nas / apps ...
 ```
 
 ## Operational conventions (重要)

@@ -17,7 +17,8 @@
 { config, pkgs, ... }:
 
 let
-  flakeUrl = "git+ssh://git@github.com/kodaikumatani/homelab-k8s?ref=main";
+  # flake は repo の nixos/ サブディレクトリにあるので dir=nixos で参照する。
+  flakeUrl = "git+ssh://git@github.com/kodaikumatani/homelab-k8s?ref=main&dir=nixos";
   deployKeyPath = "/var/lib/nixos-cd/github-deploy-key";
   knownHostsPath = "/var/lib/nixos-cd/known_hosts";
 in

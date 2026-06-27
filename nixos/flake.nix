@@ -3,8 +3,11 @@
 # 含まれる host 構成:
 #   - nas : x86_64-linux (i5-4460 PC、PostgreSQL + NFS + GitOps puller + nanoclaw)
 #
-# よく使う build:
-#   nix build '.#nixosConfigurations.nas.config.system.build.toplevel'   # NAS
+# この flake は repo の nixos/ サブディレクトリに置く。flake URL からは
+# `?dir=nixos` で参照する (auto-rebuild.nix の flakeUrl 参照)。
+#
+# よく使う build (repo root から):
+#   nix build './nixos#nixosConfigurations.nas.config.system.build.toplevel'   # NAS
 {
   description = "homelab-k8s NixOS configurations";
 
@@ -22,7 +25,7 @@
         system = "x86_64-linux";
         specialArgs = inputs;
         modules = [
-          ./nixos/hosts/nas/configuration.nix
+          ./hosts/nas/configuration.nix
         ];
       };
     };
