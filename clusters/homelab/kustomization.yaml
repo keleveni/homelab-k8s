@@ -22,3 +22,5 @@ resources:
   - apps/fan-control
   - apps/fluent-bit
   - apps/nfs-provisioner
+  - apps/cloudflared
+  - apps/vaultwarden
