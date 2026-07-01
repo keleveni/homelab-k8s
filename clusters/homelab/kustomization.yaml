@@ -4,10 +4,13 @@ kind: Kustomization
 # bootstrap 直後は空 reconcile (no-op) にして controller 健全性を確認し、
 # 以降 ingress-nginx → apps を 1 つずつ commit で戻す。
 #
+# 段階的に Flux 管理へ re-add 中。
+#
 # 除外中 (意図的):
 #   - cilium                 : CNI。手動 helm (kube-system) 維持。将来 targetNamespace 修正して取込検討
 #   - local-path-storage     : 未稼働 (SC は nfs-client のみ)。取込せず、dir は後で整理
-#   - apps/*                 : 後続 step で順次 re-add
+#   - apps/nic-watchdog      : w2 ASPM 実験 (#75) と DS が衝突するため実験が main に入るまで defer
+#   - apps/immich secrets/   : immich-db は repo/live ズレの恐れ (NAS 移行時 ALTER USER) → 手動維持
 #
 # monitoring/ は helm-based (kustomize 経由ではない) のため引き続き対象外。
 #
@@ -16,3 +19,6 @@ kind: Kustomization
 resources:
   - flux-system
   - ingress-nginx
+  - apps/fan-control
+  - apps/fluent-bit
+  - apps/nfs-provisioner
