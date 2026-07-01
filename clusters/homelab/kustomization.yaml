@@ -10,4 +10,8 @@ kind: Kustomization
 #   - ingress-nginx / apps/* : 後続 step で順次 re-add
 #
 # monitoring/ は helm-based (kustomize 経由ではない) のため引き続き対象外。
-resources: []
+#
+# flux-system: self-manage 化。これにより flux-system/kustomization.yaml の
+# decryption patch が git reconcile だけで反映される (bootstrap 再実行不要)。
+resources:
+  - flux-system
