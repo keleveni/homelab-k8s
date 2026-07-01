@@ -3,3 +3,17 @@ kind: Kustomization
 resources:
 - gotk-components.yaml
 - gotk-sync.yaml
+# flux-system Kustomization に SOPS 復号を注入。
+# gotk-sync.yaml は "DO NOT EDIT" (bootstrap 再生成) なので patch で上書きする。
+# 復号鍵は flux-system ns の Secret "sops-age" (age 秘密鍵、data key は *.agekey)。
+patches:
+- patch: |
+    - op: add
+      path: /spec/decryption
+      value:
+        provider: sops
+        secretRef:
+          name: sops-age
+  target:
+    kind: Kustomization
+    name: flux-system
