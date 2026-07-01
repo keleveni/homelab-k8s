@@ -1,16 +1,13 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-resources:
-  - cilium
-  - ingress-nginx
-  - local-path-storage
-  - apps/cloudflared
-  - apps/fan-control
-  - apps/fluent-bit
-  - apps/immich
-  - apps/nfs-provisioner
-  - apps/nic-watchdog
-  - apps/vaultwarden
-# monitoring/ は helm-based (kustomize 経由ではない) のため明示的に除外。
-# Secret 系 (sops) は kustomize で復号できないので、各 app dir 配下の
-# secrets/ は別途 sops -d | kubectl apply -f - で投入する。
+# Flux 再導入の段階的 rollout のため一旦最小化。
+# bootstrap 直後は空 reconcile (no-op) にして controller 健全性を確認し、
+# 以降 ingress-nginx → apps を 1 つずつ commit で戻す。
+#
+# 除外中 (意図的):
+#   - cilium                 : CNI。手動 helm (kube-system) 維持。将来 targetNamespace 修正して取込検討
+#   - local-path-storage     : 未稼働 (SC は nfs-client のみ)。取込せず、dir は後で整理
+#   - ingress-nginx / apps/* : 後続 step で順次 re-add
+#
+# monitoring/ は helm-based (kustomize 経由ではない) のため引き続き対象外。
+resources: []
