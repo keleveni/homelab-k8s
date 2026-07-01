@@ -5,15 +5,15 @@
 ## What this is
 
 Raspberry Pi 5 × 3 台で構築した Talos Linux K8s homelab cluster の repository。
-manifests / Talos patches / NixOS host config / 調査メモが入っている。Flux 未導入で deploy は手動 `helm install` + `kubectl apply -k`。
+manifests / Talos patches / NixOS host config / 調査メモが入っている。**Flux v2 (GitOps) 導入済** (2026-07-02 再導入、bootstrap 方式)。main に push すると `clusters/homelab` 配下が自動 reconcile される。例外: **cilium は手動 helm** (kube-system、Flux 管理外)、**monitoring は helm out-of-band** (kustomize 対象外)。
 
 ## Cluster topology
 
 | node | role | IP | OS |
 |---|---|---|---|
-| `pi5-cp` | control plane | 192.168.1.100 | Talos v1.13.0 |
-| `pi5-w1` | worker | 192.168.1.101 | Talos v1.13.0 |
-| `pi5-w2` | worker | 192.168.1.102 | Talos v1.13.0 |
+| `pi5-cp` | control plane | 192.168.1.100 | Talos v1.13.4 |
+| `pi5-w1` | worker | 192.168.1.101 | Talos v1.13.4 |
+| `pi5-w2` | worker | 192.168.1.102 | Talos v1.13.4 |
 
 - K8s v1.35.2、Cilium 1.19.3 (kube-proxy replacement)、containerd 2.x
 - SD ブート + NVMe データ (EPHEMERAL は NVMe)
@@ -35,20 +35,23 @@ manifests / Talos patches / NixOS host config / 調査メモが入っている�
 │   ├── talos-logging.yaml        # syslog forwarding to fluent-bit
 │   └── volume-ephemeral-nvme.yaml
 ├── clusters/homelab/
-│   ├── kustomization.yaml        # top-level kustomize (apps を列挙)
-│   ├── cilium/                   # Helm values (HelmRelease 用、現状 manual helm install)
-│   ├── ingress-nginx/
-│   ├── local-path-storage/
+│   ├── kustomization.yaml        # top-level kustomize。Flux が reconcile する resources を列挙
+│   ├── flux-system/              # Flux bootstrap 生成物 (gotk-components/gotk-sync)
+│   │                             #   + decryption patch (sops)。self-manage 化済
+│   ├── cilium/                   # Helm values (HelmRelease 用、Flux 管理外・手動 helm 維持)
+│   ├── ingress-nginx/            # Flux HelmRelease (adopt 済)
+│   ├── local-path-storage/       # 未稼働・Flux 管理外 (kustomization 未登録)
 │   ├── monitoring/               # Grafana k8s-monitoring (helm-based、kustomize 対象外)
 │   │   ├── values.yaml
 │   │   └── secrets/grafana-cloud-credentials.sops.yaml
-│   └── apps/
-│       ├── cloudflared/          # Cloudflare Tunnel
-│       ├── fan-control/
-│       ├── fluent-bit/           # Talos syslog → Grafana Cloud Loki (kustomize 経由)
-│       ├── immich/
-│       ├── nfs-provisioner/
-│       └── vaultwarden/
+│   └── apps/                     # 各 app kustomize。secret は SOPS→Flux 復号 (下記)
+│       ├── cloudflared/          # Cloudflare Tunnel (Flux 管理)
+│       ├── fan-control/          # (Flux 管理)
+│       ├── fluent-bit/           # Talos syslog → Grafana Cloud Loki (Flux 管理、稼働中)
+│       ├── immich/               # (Flux 管理、ただし immich-db secret は手動維持)
+│       ├── nfs-provisioner/      # nfs-client SC 供給元 (Flux 管理)
+│       ├── nic-watchdog/         # Flux 未登録 (w2 ASPM 実験 #75 と衝突のため defer)
+│       └── vaultwarden/          # (Flux 管理)
 └── nixos/                        # NixOS flake (flake.nix/flake.lock + nas host config)
     ├── flake.nix / flake.lock    # NixOS flake (flake URL は ?dir=nixos で参照)
     ├── hosts/nas/                # nas host config
@@ -58,13 +61,17 @@ manifests / Talos patches / NixOS host config / 調査メモが入っている�
 ## Operational conventions (重要)
 
 ### Deploy
-- **Flux 未導入**、`helm install` 直実行 + `kubectl apply -k`
-- Helm chart version は手動 pin (例: monitoring は `grafana/k8s-monitoring 3.8.8`、chart 4.x で schema 変更があり既存 values.yaml が通らない)
+- **Flux v2 (GitOps) 導入済** (2026-07-02 bootstrap 再導入)。`flux bootstrap github --owner=kodaikumatani --repository=homelab-k8s --branch=main --path=clusters/homelab --personal`
+- main に merge → `clusters/homelab/kustomization.yaml` の resources が自動 reconcile。手動確認/急ぎは `flux reconcile source git flux-system && flux reconcile kustomization flux-system`
+- 作業は main から branch → PR → merge。adoption は SSA、既存 live からドリフトしてると初回 apply で 1 回 rolling restart する (git が source of truth になる)
+- **Flux 管理外 (手動維持)**: cilium (手動 helm、kube-system)、monitoring (helm out-of-band、chart `grafana/k8s-monitoring 3.8.8` 手動 pin。4.x は schema 変更で既存 values.yaml が通らない)、nic-watchdog (defer)、local-path-storage (未稼働)
+- Flux 状態/経緯の詳細は memory `project_flux_revival.md`
 
 ### Secrets
-- **SOPS + age** で暗号化、private key は `~/Library/Application Support/sops/age/`
-- 適用は `sops -d <file> | kubectl apply -f -` (kustomize は SOPS 復号できない)
-- 既存 SOPS secret: `clusters/homelab/monitoring/secrets/grafana-cloud-credentials.sops.yaml`、各 apps 配下
+- **SOPS + age** で暗号化、private key は `~/Library/Application Support/sops/age/`。recipient (公開鍵) は `.sops.yaml` 参照
+- **Flux が in-cluster 復号する** (flux-system Kustomization の `decryption: sops`、鍵は `flux-system` ns の Secret `sops-age` = `age.agekey`)。app の kustomization に `secrets/*.sops.yaml` を resources 登録すれば Flux が復号適用 → **手動 `sops -d | kubectl apply` は不要**
+- **例外 (手動維持)**: `immich-db` (NAS 移行時に repo 外で ALTER USER、repo/live ズレの恐れ) と fluent-bit の loki 認証 secret (repo 外) と monitoring の grafana-cloud-credentials (helm out-of-band) は Flux 管理外、従来どおり `sops -d | kubectl apply -f -`
+- 既存 SOPS secret: `clusters/homelab/monitoring/secrets/`、各 apps 配下 `secrets/`
 
 ### PSA (Pod Security Admission)
 - Talos default は `baseline`、hostPath/NET_RAW/privileged を使う ns は **明示的に privileged ラベル必須**
