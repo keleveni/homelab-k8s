@@ -7,7 +7,7 @@ kind: Kustomization
 # 除外中 (意図的):
 #   - cilium                 : CNI。手動 helm (kube-system) 維持。将来 targetNamespace 修正して取込検討
 #   - local-path-storage     : 未稼働 (SC は nfs-client のみ)。取込せず、dir は後で整理
-#   - ingress-nginx / apps/* : 後続 step で順次 re-add
+#   - apps/*                 : 後続 step で順次 re-add
 #
 # monitoring/ は helm-based (kustomize 経由ではない) のため引き続き対象外。
 #
@@ -15,3 +15,4 @@ kind: Kustomization
 # decryption patch が git reconcile だけで反映される (bootstrap 再実行不要)。
 resources:
   - flux-system
+  - ingress-nginx
