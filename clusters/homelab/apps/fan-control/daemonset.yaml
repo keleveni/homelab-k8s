@@ -24,7 +24,7 @@ spec:
       priorityClassName: system-node-critical
       containers:
         - name: fan-control
-          image: python:3.12-slim
+          image: python:3.14-slim
           command:
             - python3
             - -u
