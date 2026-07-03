@@ -28,7 +28,7 @@ spec:
           tolerationSeconds: 30
       containers:
         - name: redis
-          image: redis:7-alpine
+          image: redis:8-alpine
           imagePullPolicy: IfNotPresent
           ports:
             - name: redis
