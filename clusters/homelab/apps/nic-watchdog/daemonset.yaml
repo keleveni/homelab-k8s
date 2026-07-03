@@ -28,7 +28,7 @@ spec:
       containers:
         - name: nic-watchdog
           # ethtool / ip / ss / ping を含む。tag は apply 前に arm64 で pull 可能か確認すること
-          image: nicolaka/netshoot:v0.13
+          image: nicolaka/netshoot:v0.16
           command: ["/bin/sh", "/scripts/watchdog.sh"]
           env:
             # toggle = wedge 検知時に end0 を down/up して自動復旧する (安全網 ON)。
