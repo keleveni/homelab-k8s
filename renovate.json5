@@ -4,6 +4,11 @@
   // 基本プリセット。Dependency Dashboard / 妥当なグルーピング / monorepo 集約などを含む。
   extends: ["config:recommended"],
 
+  // flux-system/ (gotk-components 等の bootstrap 生成物) は Renovate 対象外。
+  // Flux の upgrade は controller image を個別に直編集するのではなく、
+  // flux CLI 更新 + `flux bootstrap` 再実行でまとめて行う。
+  ignorePaths: ["clusters/homelab/flux-system/**"],
+
   // clusters/ 配下の YAML から、コンテナ image tag / digest を検出する (kubernetes manager)。
   kubernetes: {
     fileMatch: ["clusters/.+\\.yaml$"],
