@@ -1,0 +1,28 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+
+  // 基本プリセット。Dependency Dashboard / 妥当なグルーピング / monorepo 集約などを含む。
+  extends: ["config:recommended"],
+
+  // clusters/ 配下の YAML から、コンテナ image tag / digest を検出する (kubernetes manager)。
+  kubernetes: {
+    fileMatch: ["clusters/.+\\.yaml$"],
+  },
+
+  // 同じく clusters/ 配下から、Flux HelmRelease / HelmRepository の chart version 等を検出する。
+  flux: {
+    fileMatch: ["clusters/.+\\.yaml$"],
+  },
+
+  // patch update は無視 (PR/branch を作らない)。minor/major/digest は従来どおり検出・PR 作成する。
+  patch: { enabled: false },
+
+  packageRules: [
+    {
+      // monitoring 系は 1 PR にまとめる (個別 bump のノイズ低減)。
+      description: "monitoring stack をグループ化",
+      matchPackageNames: ["kube-prometheus-stack"],
+      groupName: "monitoring",
+    },
+  ],
+}
