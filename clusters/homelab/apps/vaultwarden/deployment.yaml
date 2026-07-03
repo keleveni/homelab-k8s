@@ -33,7 +33,7 @@ spec:
         # rsa_key.pem を起動のたび Secret から /data にコピー。
         # emptyDir なので Pod 再作成時に再配置される。
         - name: init-rsa-key
-          image: busybox:1.37
+          image: busybox:1.38
           command:
             - sh
             - -c
