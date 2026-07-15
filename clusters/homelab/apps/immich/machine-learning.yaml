@@ -50,7 +50,7 @@ spec:
           tolerationSeconds: 30
       containers:
         - name: machine-learning
-          image: ghcr.io/immich-app/immich-machine-learning:v2.7.5
+          image: ghcr.io/immich-app/immich-machine-learning:v3.0.3
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
