@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-library
+  namespace: immich
+spec:
+  # NAS NFS (192.168.1.103:/srv/nas/immich, 実測 35GB) の置換先。
+  # local-path RWO なので WaitForFirstConsumer: 最初に使う pod が載ったノードに
+  # PV が固定される。移行 rsync Job / immich-server とも nodeSelector: pi5-w2 で
+  # postgres と同居させる (PV nodeAffinity は immutable なので節先は変更不可)。
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 60Gi
