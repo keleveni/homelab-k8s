@@ -8,9 +8,11 @@ kind: Kustomization
 #
 # 除外中 (意図的):
 #   - cilium                 : CNI。手動 helm (kube-system) 維持。将来 targetNamespace 修正して取込検討
-#   - local-path-storage     : 未稼働 (SC は nfs-client のみ)。取込せず、dir は後で整理
 #   - apps/nic-watchdog      : w2 ASPM 実験 (#75) と DS が衝突するため実験が main に入るまで defer
 #   - apps/immich secrets/   : immich-db は repo/live ズレの恐れ (NAS 移行時 ALTER USER) → 手動維持
+#
+# local-path-storage: NAS 廃止 (RPi5 自己完結) のため有効化。immich 写真/DB の
+#   永続先。nodePath は /opt (subPath 未使用なので Talos で writable overlay で足りる)。
 #
 # monitoring/ は helm-based (kustomize 経由ではない) のため引き続き対象外。
 #
@@ -18,6 +20,7 @@ kind: Kustomization
 # decryption patch が git reconcile だけで反映される (bootstrap 再実行不要)。
 resources:
   - flux-system
+  - local-path-storage
   - ingress-nginx
   - apps/fan-control
   - apps/fluent-bit
