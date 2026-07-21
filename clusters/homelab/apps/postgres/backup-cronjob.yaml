@@ -1,0 +1,64 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-backup
+  namespace: postgres
+spec:
+  # 日次 03:00。NAS の restic-backup.nix (vaultwarden のみ) を in-cluster 化し、
+  # immich DB も初めてバックアップ対象にする (現状の穴を塞ぐ)。
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          volumes:
+            - name: dump
+              emptyDir: {}
+          initContainers:
+            # pg_dump で論理バックアップを emptyDir に吐く。
+            - name: pg-dump
+              image: pgvector/pgvector:0.8.5-pg18-trixie
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  pg_dump -Fc -d immich       -f /dump/immich.dump
+                  pg_dump -Fc -d vaultwarden  -f /dump/vaultwarden.dump
+                  pg_dumpall --roles-only > /dump/roles.sql
+              env:
+                - name: PGHOST
+                  value: postgres
+                - name: PGUSER
+                  value: postgres
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-superuser
+                      key: POSTGRES_PASSWORD
+              volumeMounts:
+                - name: dump
+                  mountPath: /dump
+          containers:
+            # restic で R2 へ push + 世代管理。repo 未 init なら init。
+            - name: restic
+              image: restic/restic:0.17.3
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  restic snapshots >/dev/null 2>&1 || restic init
+                  restic backup /dump --tag postgres --host homelab-k8s
+                  restic forget --prune --keep-daily 7 --keep-weekly 4 --keep-monthly 6
+              envFrom:
+                # RESTIC_REPOSITORY / RESTIC_PASSWORD / AWS_ACCESS_KEY_ID /
+                # AWS_SECRET_ACCESS_KEY / AWS_DEFAULT_REGION を注入。
+                - secretRef:
+                    name: restic-r2
+              volumeMounts:
+                - name: dump
+                  mountPath: /dump

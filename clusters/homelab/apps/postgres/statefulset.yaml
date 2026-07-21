@@ -1,0 +1,73 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: postgres
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      # local-path helper が VOL_DIR を 0777 で作るので厳密には不要だが、
+      # volume 所有権を postgres group (gid 999) に寄せておく。
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: postgres
+          # pgvector 同梱 (arm64 multi-arch)。pg18 = NAS の 18.3 と同 major。
+          # contrib (cube/earthdistance) 同梱・VectorChord 非同梱 = immich の
+          # vchord 誤検出を回避し pgvector を維持する。
+          image: pgvector/pgvector:0.8.5-pg18-trixie
+          # 先頭が '-' の場合 docker-entrypoint が postgres を prepend する。
+          args:
+            - -c
+            - max_connections=200
+            - -c
+            - shared_buffers=256MB
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-superuser
+                  key: POSTGRES_PASSWORD
+            # PGDATA はマウント直下ではなくサブディレクトリ (lost+found 回避)。
+            # k8s subPath は使わないので local-path は /opt のままで足りる。
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 20Gi

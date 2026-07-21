@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - service.yaml
+  - statefulset.yaml
+  - backup-cronjob.yaml
+  # SOPS 暗号化 secret (Flux が in-cluster 復号)。
+  # secrets/*.sops.yaml.example から実値を入れて sops -e で生成した後、
+  # 下記を uncomment し、top-level kustomization に apps/postgres を登録する。
+  # (secret が無い状態で StatefulSet を適用すると pod が起動しないため、
+  #  secret 作成前は top-level 未登録のままにしておく。)
+  # - secrets/postgres-superuser.sops.yaml
+  # - secrets/restic-r2.sops.yaml
