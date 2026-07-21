@@ -22,6 +22,7 @@ resources:
   - flux-system
   - local-path-storage
   - ingress-nginx
+  - apps/postgres
   - apps/fan-control
   - apps/fluent-bit
   - apps/nfs-provisioner
