@@ -22,6 +22,10 @@ spec:
       labels:
         app: immich-server
     spec:
+      # library PV (local-path) が pi5-w2 に固定されているため server も w2 必須。
+      # postgres とも同居し cross-node 依存を削減。
+      nodeSelector:
+        kubernetes.io/hostname: pi5-w2
       affinity:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
@@ -76,9 +80,8 @@ spec:
             periodSeconds: 10
       volumes:
         - name: library
-          nfs:
-            server: 192.168.1.103
-            path: /srv/nas/immich
+          persistentVolumeClaim:
+            claimName: immich-library
 ---
 apiVersion: v1
 kind: Service
