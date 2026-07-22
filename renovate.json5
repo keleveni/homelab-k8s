@@ -29,5 +29,17 @@
       matchPackageNames: ["kube-prometheus-stack"],
       groupName: "monitoring",
     },
+    {
+      // immich は v2 系に固定。v3 は DB migration / vector backend (pgvector↔VectorChord)
+      // の破壊的変更があり、in-cluster postgres 構成での検証を伴う手動計画で上げる。
+      // (#97 の v3 自動 bump が anti-affinity rollout をデッドロックさせた経緯)
+      description: "immich は major 自動更新を抑止 (v3 は手動計画)",
+      matchPackageNames: [
+        "ghcr.io/immich-app/immich-server",
+        "ghcr.io/immich-app/immich-machine-learning",
+      ],
+      matchUpdateTypes: ["major"],
+      enabled: false,
+    },
   ],
 }
