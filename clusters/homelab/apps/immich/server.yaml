@@ -6,8 +6,12 @@ metadata:
   labels:
     app: immich-server
 spec:
-  # homelab では 1 で十分。2 replica + podAntiAffinity(required) + maxSurge:1 だと
-  # worker 2 台に rev1 が居座り 3 個目の surge pod が置けず rollout がデッドロックする。
+  # homelab では 1 で十分。
+  # 旧 2-replica 時代の podAntiAffinity(required) は削除済: replicas:1 では無意味な上、
+  # nodeSelector(pi5-w2 単一ノード固定) + maxUnavailable:0 と組み合わさると surge pod を
+  # どこにも置けず rollout が永久デッドロックする (Renovate の v3 bump #97 で発生)。
+  # anti-affinity なしなら surge pod を w2 に同居でき (local-path RWO は同一ノードで複数
+  # pod がマウント可)、rollout が正常完了する。
   replicas: 1
   strategy:
     type: RollingUpdate
@@ -26,13 +30,6 @@ spec:
       # postgres とも同居し cross-node 依存を削減。
       nodeSelector:
         kubernetes.io/hostname: pi5-w2
-      affinity:
-        podAntiAffinity:
-          requiredDuringSchedulingIgnoredDuringExecution:
-            - labelSelector:
-                matchLabels:
-                  app: immich-server
-              topologyKey: kubernetes.io/hostname
       tolerations:
         - key: node.kubernetes.io/not-ready
           operator: Exists
