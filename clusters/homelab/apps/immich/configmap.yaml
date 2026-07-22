@@ -6,6 +6,10 @@ metadata:
 data:
   REDIS_HOSTNAME: "immich-redis"
   REDIS_PORT: "6379"
+  # v3 で pgvecto.rs は廃止 (→VectorChord)。我々は pgvector なので明示して pgvector を維持。
+  # postgres イメージ (pgvector/pgvector) は pgvector のみ同梱なので実質 default だが、
+  # 将来 vchord 同梱イメージに変えても誤って VectorChord へ auto-migrate しないよう固定。
+  DB_VECTOR_EXTENSION: "pgvector"
   IMMICH_MACHINE_LEARNING_URL: "http://immich-machine-learning:3003"
   IMMICH_LOG_LEVEL: "log"
   # 多言語 (日本語) 対応 CLIP モデル。RPi5 (CPU 推論・2 worker・各 ~5Gi、他 workload と同居)
