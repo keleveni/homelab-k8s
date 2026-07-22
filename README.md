@@ -19,7 +19,8 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 | Container Runtime | containerd 2.2.4 |
 | CNI | Cilium 1.19.3 (kube-proxy replacement) |
 | Storage (system) | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
-| Deployment | `helm install` 直実行 (Flux 未導入、repo は HelmRelease YAML を将来用に保持) |
+| Storage (persistent) | local-path SC (NVMe) + in-cluster PostgreSQL (immich/vaultwarden DB) |
+| Deployment | **Flux v2 (GitOps)**。main へ push すると `clusters/homelab` が自動 reconcile |
 
 ## Network & Access
 
@@ -34,6 +35,7 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 
 | Service | URL | Namespace |
 |---------|-----|-----------|
+| Immich | `https://immich.keleveni.com` | immich |
 | Vaultwarden | `https://vault.keleveni.com` | vaultwarden |
 | Grafana | Grafana Cloud (外部、self-host なし) | — |
 
@@ -46,41 +48,68 @@ graph LR
   subgraph K8s[K8s Cluster]
     CFD --> NG[ingress-nginx<br/>ClusterIP]
     NG --> VW[Vaultwarden]
+    NG --> IM[Immich]
+    VW --> PG[(in-cluster<br/>PostgreSQL)]
+    IM --> PG
+    IM --> LP[(local-path PV<br/>写真)]
   end
 ```
 
 Cloudflare Tunnel が outbound 接続で両側をつなぐため、**ルーターの port forward、public IP、DDNS、MetalLB は不要**。LAN 内クライアントも同じ URL でアクセスでき、DNS 解決は Cloudflare edge IP を返すので経路は `Client → CF → Tunnel → cluster`（一度 internet に出て戻る）。
 
+## Storage & Persistence
+
+| 用途 | 実装 |
+|------|------|
+| system (etcd/containerd) | EPHEMERAL on NVMe (Talos VolumeConfig) |
+| 永続ボリューム | **local-path** SC (`WaitForFirstConsumer`、NVMe `/opt` 上、node 固定) |
+| DB | **in-cluster PostgreSQL** StatefulSet (`apps/postgres`、pgvector)。immich / vaultwarden の 2 DB を同居 |
+| DB バックアップ | 日次 `pg_dump` → **Cloudflare R2** (restic CronJob)。immich/vaultwarden 両 DB |
+| immich 写真 | local-path PVC (`immich-library`、pi5-w2 固定) |
+
+> 2026-07-22 に外部 NAS (NFS + 外部 postgres) を廃止し、すべて in-cluster + RPi5 の NVMe で自己完結化した。immich (server + 写真 PVC) と postgres は `nodeSelector: pi5-w2` で同居し cross-node 依存を削減。
+
 ## Deployment
 
-現状はリポジトリから `kubectl apply -k` + `helm install` を手動実行。将来 Flux 導入するなら `clusters/homelab/*/helmrelease.yaml` がそのまま使える構造。
+**Flux v2 (GitOps)**。main へ merge すると `clusters/homelab/kustomization.yaml` が列挙する resources を Flux が自動 reconcile する。
 
-適用順:
+- 作業フロー: main から branch → PR → merge → Flux が適用
+- 手動確認/急ぎ: `flux reconcile source git flux-system && flux reconcile kustomization flux-system`
+- secret は SOPS+age 暗号化で repo にコミット、Flux が in-cluster 復号 (下記)
+
+bootstrap (初回のみ):
 
 ```bash
-# 1) Cilium (Talos 用に capabilities / cgroup.autoMount=false が必須、values は HelmRelease から切り出し)
+flux bootstrap github --owner=kodaikumatani --repository=homelab-k8s \
+  --branch=main --path=clusters/homelab --personal
+```
+
+**Flux 管理外 (手動 helm / out-of-band)**:
+
+```bash
+# Cilium (Talos 用 values、kube-system、手動維持)
 helm install cilium cilium/cilium -n kube-system --version 1.19.3 \
   -f clusters/homelab/cilium/values.yaml
 
-# 2) ingress-nginx (ClusterIP)
-helm install ingress-nginx ingress-nginx/ingress-nginx \
-  -n ingress-nginx --create-namespace --version 4.12.1 \
-  --set controller.service.type=ClusterIP
-
-# 3) Grafana Cloud k8s-monitoring
+# Grafana Cloud k8s-monitoring (helm out-of-band、chart 3.8.8 pin)
 helm install grafana-k8s-monitoring grafana/k8s-monitoring \
   -n monitoring --create-namespace --version 3.8.8 \
   -f clusters/homelab/monitoring/values.yaml
-
-# 4) apps 群 (kustomize)
-kubectl apply -k clusters/homelab/apps/cloudflared/
-kubectl apply -k clusters/homelab/apps/fan-control/
-kubectl apply -k clusters/homelab/apps/fluent-bit/
-kubectl apply -k clusters/homelab/apps/nic-watchdog/
-kubectl apply -k clusters/homelab/apps/vaultwarden/
 ```
 
-## Secrets (Git 管理外)
+その他 (ingress-nginx / cloudflared / immich / vaultwarden / postgres / fan-control / fluent-bit) は Flux 管理下 (`clusters/homelab/kustomization.yaml` 参照)。
+
+## Secrets
+
+現在 secret は **SOPS + age で暗号化して repo にコミット**し、**Flux が in-cluster 復号**する (`clusters/**/secrets/*.sops.yaml`)。編集は `sops <file>.sops.yaml`（復号→エディタ→自動再暗号化）。プレースホルダ残存の確認は暗号化ファイルの grep では不可能で、**必ず `sops -d` して中身を見る**こと。
+
+**in-cluster PostgreSQL の secret** (`apps/postgres/secrets/`、Flux 管理):
+- `postgres-superuser` — superuser パスワード
+- `restic-r2` — R2 backup 認証 (`RESTIC_REPOSITORY` は `<bucket>/postgres` prefix で NAS 旧 repo と分離、`RESTIC_PASSWORD`、`AWS_ACCESS_KEY_ID/SECRET`)
+
+**immich-db** (`apps/immich/secrets/`、手動維持): immich の DB 接続。現在 in-cluster postgres (`postgres.postgres.svc.cluster.local`) を指す。
+
+以下は Flux 管理外で手動維持するもの / 初期 bootstrap の作成例。
 
 ### 1. cloudflared-token
 
@@ -135,17 +164,16 @@ kubectl -n logging create secret generic fluent-bit-loki-credentials \
   --from-literal=password='YOUR_LOGS_TOKEN'
 ```
 
-### 5. Vaultwarden database URL (Neon Postgres)
+### 5. Vaultwarden database URL (in-cluster PostgreSQL)
 
-Vaultwarden は Neon (外部 Postgres) を DB として使用、local PV に依存しない HA 構成。
+Vaultwarden は in-cluster PostgreSQL (`apps/postgres`) の `vaultwarden` DB を使用。
+secret は SOPS 暗号化で repo 管理 (`apps/vaultwarden/secrets/vaultwarden-db-url.sops.yaml`、Flux 復号)。
 
-```bash
-kubectl create ns vaultwarden
-read -s DB_URL   # Neon dashboard の connection string (postgresql://user:pw@...)
-kubectl -n vaultwarden create secret generic vaultwarden-db-url \
-  --from-literal=DATABASE_URL="$DB_URL"
-unset DB_URL
 ```
+DATABASE_URL=postgresql://vaultwarden:<pw>@postgres.postgres.svc.cluster.local:5432/vaultwarden?sslmode=disable
+```
+
+> 旧構成では Neon (外部 Postgres) → NAS postgres と変遷したが、2026-07-22 に in-cluster PostgreSQL へ移行。
 
 ### 6. Vaultwarden rsa_key
 

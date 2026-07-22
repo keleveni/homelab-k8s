@@ -33,13 +33,13 @@ spec:
           env:
             # toggle = wedge 検知時に end0 を down/up して自動復旧する (安全網 ON)。
             # observe で誤検知ゼロを確認済のため toggle を desired state とする。
-            # 発火条件は「gateway + NAS が同時に約12秒連続到達不能」と厳しく、誤発火しにくい。
+            # 発火条件は「gateway + CP が同時に約12秒連続到達不能」と厳しく、誤発火しにくい。
             - name: MODE
               value: "toggle"
             - name: IFACE
               value: "end0"
             - name: PROBES
-              value: "192.168.1.1 192.168.1.103"
+              value: "192.168.1.1 192.168.1.100"
           securityContext:
             capabilities:
               # ip link set / ss -K に NET_ADMIN、ping raw socket に NET_RAW
