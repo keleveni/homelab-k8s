@@ -20,8 +20,9 @@ data:
     set -u
 
     IFACE="${IFACE:-end0}"
-    # 死活 probe 先 (space 区切り)。gateway + NAS の 2 つ。両方同時 down = 自分の NIC。
-    PROBES="${PROBES:-192.168.1.1 192.168.1.103}"
+    # 死活 probe 先 (space 区切り)。gateway + control-plane の 2 つ。両方同時 down = 自分の NIC。
+    # (旧: NAS 192.168.1.103 を使っていたが NAS 廃止に伴い CP 192.168.1.100 へ変更)
+    PROBES="${PROBES:-192.168.1.1 192.168.1.100}"
     INTERVAL="${INTERVAL:-2}"            # probe 間隔 (秒)
     FAIL_THRESHOLD="${FAIL_THRESHOLD:-6}" # 連続 fail 回数 (6 * 2s = 約12秒の完全沈黙で発火)
     COOLDOWN="${COOLDOWN:-30}"           # 復旧後の沈黙期間 (秒)

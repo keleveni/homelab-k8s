@@ -25,7 +25,6 @@ resources:
   - apps/postgres
   - apps/fan-control
   - apps/fluent-bit
-  - apps/nfs-provisioner
   - apps/cloudflared
   - apps/vaultwarden
   # immich: manifest のみ管理。immich-db secret は repo/live ズレの恐れ
