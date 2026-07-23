@@ -61,15 +61,18 @@ spec:
               readOnly: true
             - name: buffer
               mountPath: /var/log/fluent-bit-buffer
+          # /api/v1/health は Health_Check On が必要 (無いと v5 で 404 → crashloop)、かつ
+          # 有効化すると Loki 到達不可時に 500 を返し Loki 瞬断ごとに liveness kill されるため
+          # 使わない。/api/v1/uptime はプロセス生存で常に 200 (v5 でも Loki 非依存) → こちらを使う。
           readinessProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/uptime
               port: metrics
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/v1/health
+              path: /api/v1/uptime
               port: metrics
             initialDelaySeconds: 15
             periodSeconds: 30
