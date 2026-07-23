@@ -62,5 +62,14 @@
       enabled: true,
       dependencyDashboardApproval: true,
     },
+    {
+      // Cilium (CNI) は手動 helm・Flux 管理外。helmrelease.yaml は flux manager の走査対象
+      // だが merge しても Flux が適用しない (kustomization 未登録) ため、自動 PR は drift の元。
+      // → dashboard-only にし、適用は手動 helm upgrade。enabled:true で patch も可視化。
+      description: "Cilium (手動 helm) は dashboard-only",
+      matchFileNames: ["clusters/homelab/cilium/**"],
+      enabled: true,
+      dependencyDashboardApproval: true,
+    },
   ],
 }
