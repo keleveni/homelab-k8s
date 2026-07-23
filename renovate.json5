@@ -10,14 +10,29 @@
   ignorePaths: ["clusters/homelab/flux-system/**"],
 
   // clusters/ 配下の YAML から、コンテナ image tag / digest を検出する (kubernetes manager)。
+  // 加えて Talos machine config (repo root の controlplane.yaml / worker.yaml) からも
+  // K8s コンポーネント image (kubelet/apiserver 等 = K8s version) を検出する。後者は下の
+  // packageRule で dashboard-only 化 (自動 PR なし・適用は手動 talosctl upgrade-k8s)。
   kubernetes: {
-    fileMatch: ["clusters/.+\\.yaml$"],
+    fileMatch: ["clusters/.+\\.yaml$", "^controlplane\\.yaml$", "^worker\\.yaml$"],
   },
 
   // 同じく clusters/ 配下から、Flux HelmRelease / HelmRepository の chart version 等を検出する。
   flux: {
     fileMatch: ["clusters/.+\\.yaml$"],
   },
+
+  // Talos OS 本体の version を README の factory image 参照から検出 (siderolabs/talos の
+  // GitHub releases を datasource に)。適用は手動 talosctl upgrade のため dashboard-only。
+  customManagers: [
+    {
+      customType: "regex",
+      fileMatch: ["^README\\.md$"],
+      matchStrings: ["factory\\.talos\\.dev/[^:\\s]+:(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      depNameTemplate: "siderolabs/talos",
+      datasourceTemplate: "github-releases",
+    },
+  ],
 
   // patch update は無視 (PR/branch を作らない)。minor/major/digest は従来どおり検出・PR 作成する。
   patch: { enabled: false },
@@ -28,6 +43,33 @@
       description: "monitoring stack をグループ化",
       matchPackageNames: ["kube-prometheus-stack"],
       groupName: "monitoring",
+    },
+    {
+      // 基盤層: Talos machine config 内の K8s コンポーネント image (kubelet/apiserver 等) は
+      // 「気づき」だけにする。自動 PR は作らず Dependency Dashboard に載せるのみ。
+      // 理由: これらは Flux 管理外で、PR で tag を書き換えても apply されず drift るため。
+      //       適用は手動 `talosctl upgrade-k8s`。enabled:true で全体の patch:{enabled:false} を
+      //       このファイルには上書きし、security patch (1.35.x) も可視化する。
+      description: "K8s (Talos machine config) は dashboard-only",
+      matchFileNames: ["controlplane.yaml", "worker.yaml"],
+      enabled: true,
+      dependencyDashboardApproval: true,
+    },
+    {
+      // Talos OS version も同様に dashboard-only (適用は手動 talosctl upgrade)。
+      description: "Talos OS version は dashboard-only",
+      matchDepNames: ["siderolabs/talos"],
+      enabled: true,
+      dependencyDashboardApproval: true,
+    },
+    {
+      // Cilium (CNI) は手動 helm・Flux 管理外。helmrelease.yaml は flux manager の走査対象
+      // だが merge しても Flux が適用しない (kustomization 未登録) ため、自動 PR は drift の元。
+      // → dashboard-only にし、適用は手動 helm upgrade。enabled:true で patch も可視化。
+      description: "Cilium (手動 helm) は dashboard-only",
+      matchFileNames: ["clusters/homelab/cilium/**"],
+      enabled: true,
+      dependencyDashboardApproval: true,
     },
   ],
 }
