@@ -24,7 +24,7 @@ spec:
       priorityClassName: system-node-critical
       containers:
         - name: fluent-bit
-          image: cr.fluentbit.io/fluent/fluent-bit:5.0.9
+          image: cr.fluentbit.io/fluent/fluent-bit:5.1.0
           imagePullPolicy: IfNotPresent
           env:
             - name: NODE_NAME
