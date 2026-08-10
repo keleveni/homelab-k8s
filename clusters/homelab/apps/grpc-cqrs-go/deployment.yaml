@@ -39,7 +39,8 @@ spec:
         # migrations を同梱した companion イメージ(app repo の CI で build/push)。
         # ⚠️ gcook DB / role / schema は事前作成が前提(migration は CREATE SCHEMA を含まない)。
         - name: migrate
-          image: ghcr.io/kodaikumatani/grpc-cqrs-go-migrate:latest
+          # C1: タグ固定(再現性 + Renovate 追従)。運用で digest 固定も可。
+          image: ghcr.io/kodaikumatani/grpc-cqrs-go-migrate:0.2.0
           imagePullPolicy: IfNotPresent
           env:
             - name: DATABASE_URL
@@ -47,17 +48,23 @@ spec:
                 secretKeyRef:
                   name: grpc-cqrs-go-db
                   key: DATABASE_URL
+            # C3: readOnlyRootFilesystem 下で atlas の一時/キャッシュ書き込み先を /tmp に
+            - name: HOME
+              value: /tmp
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             runAsUser: 65532
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       containers:
         # --- app: gRPC 本体。loopback bind = 同一 Pod の Envoy からのみ到達 ---
         - name: app
-          # ghcr.io の app イメージ。運用時は Renovate で digest 固定推奨。
-          image: ghcr.io/kodaikumatani/grpc-cqrs-go:latest
+          # C1: タグ固定(再現性 + Renovate 追従)。運用で digest 固定も可。
+          image: ghcr.io/kodaikumatani/grpc-cqrs-go:0.2.0
           imagePullPolicy: IfNotPresent
           args:
             - -host=127.0.0.1
@@ -74,6 +81,10 @@ spec:
             runAsUser: 65532
             capabilities:
               drop: ["ALL"]
+          volumeMounts:
+            # C3: readOnlyRootFilesystem 下での /tmp 書き込み用(保険)
+            - name: tmp
+              mountPath: /tmp
           resources:
             requests:
               cpu: 25m
@@ -81,7 +92,9 @@ spec:
             limits:
               memory: 256Mi
           # app は loopback bind のため kubelet からは直接 probe できない。
-          # Service の readiness は下の Envoy(health リスナ)で判定する。
+          # プロセス crash は自動再起動。Service への流入は Envoy /healthz(app cluster の
+          # TCP ヘルスチェック連動)で制御。app の hang 検知は gRPC health service 登録が必要
+          # (app repo 側の follow-up)。
         # --- envoy: 前段ゲートウェイ(JWT 検証 → x-endpoint-api-userinfo 付与) ---
         - name: envoy
           image: envoyproxy/envoy:distroless-v1.34.1
@@ -103,15 +116,17 @@ spec:
             runAsUser: 65532
             capabilities:
               drop: ["ALL"]
+          # readiness = app cluster の生死を反映(app 死亡で Service から外す)
           readinessProbe:
             httpGet:
               path: /healthz
               port: health
             initialDelaySeconds: 3
             periodSeconds: 10
+          # liveness = Envoy 自体の生存のみ(app 死亡で Envoy を無用に再起動させない)
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /livez
               port: health
             initialDelaySeconds: 10
             periodSeconds: 30
@@ -125,3 +140,6 @@ spec:
         - name: envoy-config
           configMap:
             name: envoy-config
+        # C3: readOnlyRootFilesystem 下の書き込み先(migrate:atlas / app)。Pod 揮発でよい。
+        - name: tmp
+          emptyDir: {}

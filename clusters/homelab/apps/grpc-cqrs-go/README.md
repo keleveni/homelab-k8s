@@ -60,7 +60,10 @@ deploy には以下の前提が揃っている必要がある(揃うまで top `
 - **gRPC over Cloudflare Tunnel** は end-to-end HTTP/2 維持が必要でハマりやすい。
   まずは `kubectl port-forward svc/grpc-cqrs-go 8080` で in-cluster 疎通を確認してから
   Cloudflare を繋ぐ。通らなければ Envoy に gRPC-Web フィルタを足す案に切替。
-- **app の kubelet probe** は loopback bind のため直接は不可。Service の readiness は
-  Envoy(health リスナ :8081)で判定。app 自体の liveness はプロセス終了検知のみ
-  (gRPC health サービス登録は将来対応)。
+- **信頼ヘッダの扱い**: クライアント送信の `x-endpoint-api-userinfo` は Envoy が
+  `header_mutation` で除去し、JWT 検証で付けた値だけを backend に渡す(なりすまし防止)。
+  `reflection` は JWT 必須(外部での service 列挙防止)、無認証は `health` のみ。
+- **probe**: readiness=`/healthz`(app cluster の TCP ヘルスチェック連動=app 死亡で Service
+  から外す)、liveness=`/livez`(Envoy 自体の生存)。app の crash は自動再起動されるが、
+  **hang 検知は app 側の gRPC health service 登録が必要**(app repo の follow-up)。
 - **`sub` = ULID 前提**。IdP の `sub` が UUID 等なら sub→内部 ULID マッピングが要る(未対応)。

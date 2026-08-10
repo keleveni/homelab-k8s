@@ -8,6 +8,11 @@ data:
   # x-endpoint-api-userinfo(ESP 互換)で backend(app) へ渡す。GCP 非依存。
   # app は同一 Pod の loopback。Service はこの Envoy の :8080 だけを晒す。
   #
+  # セキュリティ上の要点:
+  #   - S1: クライアント送信の x-endpoint-api-userinfo は header_mutation で必ず除去し、
+  #         Envoy が JWT 検証して付けた値だけを backend に渡す(なりすまし防止)。
+  #   - S2: reflection は無認証にしない(外部公開経路での service 列挙を防ぐ)。health のみ免除。
+  #
   # ⚠️ 有効化前に <ISSUER>/<AUDIENCE>/<JWKS_URI>/<JWKS_HOST> を実 IdP の値に置換すること。
   #    未置換のまま deploy すると Envoy が config を読めず CrashLoop する。
   #    Firebase は x509(JWKS 非対応)なので Envoy remote_jwks では使えない → JWKS を
@@ -41,6 +46,13 @@ data:
                                 cluster: app
                                 timeout: 0s
                     http_filters:
+                      # S1: 入ってきた信頼ヘッダを最初に落とす(jwt_authn が後で正規の値を付ける)
+                      - name: envoy.filters.http.header_mutation
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+                          mutations:
+                            request_mutations:
+                              - remove: x-endpoint-api-userinfo
                       - name: envoy.filters.http.jwt_authn
                         typed_config:
                           "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
@@ -57,14 +69,17 @@ data:
                                   timeout: 5s
                                 cache_duration: { seconds: 600 }
                           rules:
+                            # health のみ無認証(本番 probe 用)。
+                            # S2: reflection は catch-all 側に入れて JWT 必須にする。
                             - match: { prefix: "/grpc.health." }
-                            - match: { prefix: "/grpc.reflection." }
                             - match: { prefix: "/" }
                               requires: { provider_name: oidc }
                       - name: envoy.filters.http.router
                         typed_config:
                           "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
-        # kubelet 用ヘルスリスナ(認証なし)。readiness/liveness はここを叩く。
+        # kubelet 用ヘルスリスナ(認証なし)。
+        #   /healthz = app cluster の生死を反映(readiness 用、C2 対応)
+        #   /livez   = Envoy 自体の生存(liveness 用。app 死亡で Envoy を再起動させない)
         - name: health
           address:
             socket_address: { address: 0.0.0.0, port_value: 8081 }
@@ -80,17 +95,28 @@ data:
                         - name: health
                           domains: ["*"]
                           routes:
-                            - match: { path: "/healthz" }
+                            - match: { path: "/livez" }
                               direct_response:
                                 status: 200
                                 body: { inline_string: "ok" }
                     http_filters:
+                      # /healthz は app cluster が 100% healthy のときだけ 200、落ちれば 503
+                      - name: envoy.filters.http.health_check
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.health_check.v3.HealthCheck
+                          pass_through_mode: false
+                          headers:
+                            - name: ":path"
+                              string_match: { exact: "/healthz" }
+                          cluster_min_healthy_percentages:
+                            app: { value: 100 }
                       - name: envoy.filters.http.router
                         typed_config:
                           "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
 
       clusters:
         # backend = 同一 Pod の app(loopback)。gRPC = HTTP/2。
+        # C2: TCP アクティブヘルスチェックで app プロセスの生死を検知し /healthz に反映。
         - name: app
           type: STATIC
           connect_timeout: 1s
@@ -99,6 +125,12 @@ data:
               "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
               explicit_http_config:
                 http2_protocol_options: {}
+          health_checks:
+            - timeout: 1s
+              interval: 5s
+              unhealthy_threshold: 2
+              healthy_threshold: 1
+              tcp_health_check: {}
           load_assignment:
             cluster_name: app
             endpoints:
