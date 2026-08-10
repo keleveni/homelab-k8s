@@ -2,9 +2,25 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - namespace.yaml
-  - configmap-envoy.yaml
   - deployment.yaml
   - service.yaml
   - ingress.yaml
   # SOPS 暗号化 secret。Flux が in-cluster 復号して適用する。
   - secrets/grpc-cqrs-go-db.sops.yaml
+
+# Envoy 設定は configMapGenerator で生成する (envoy-config-<hash>)。
+# 素の ConfigMap だと **内容を変えても Deployment が変わらないので rollout が走らず**、
+# Envoy は起動時にしか config を読まないため「apply したのに挙動が変わらない」になる。
+# ハッシュ付き名前にすると内容変更が Deployment の volume 参照に伝播し、自動で
+# rolling update される (deployment.yaml 側の `name: envoy-config` は kustomize が
+# 生成名へ書き換える)。
+#
+# 副次的な利点として envoy.yaml が独立ファイルになるので、ConfigMap から本文を
+# 抜き出さずにそのまま validate できる:
+#   docker run --rm -v "$PWD/envoy.yaml:/e.yaml:ro" \
+#     envoyproxy/envoy:distroless-v1.34.1 --mode validate -c /e.yaml
+configMapGenerator:
+  - name: envoy-config
+    namespace: grpc-cqrs-go
+    files:
+      - envoy.yaml
