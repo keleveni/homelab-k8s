@@ -86,6 +86,9 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 - patch 構造: 4 共通 (cilium, kernel-args, talos-logging, volume-ephemeral-nvme) + 1 個別 (`HostnameConfig` を inline 上書き、commit 8156bf9)
 - **kernel arg 変更は `talosctl apply-config` だけでは反映されない** — `talosctl upgrade` で A/B partition swap が必要 (UKI に焼き込まれる)
 - list 系 (kernelParams 等) は strategic merge で **既存 entry を replace せず append**、JSON 6902 patch は multi-doc で reject される
+- **installer image は必ず RPi5 factory schematic を使う** (`factory.talos.dev/metal-installer/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4:<version>`、中身は `overlay: siderolabs/sbc-raspberrypi / rpi_5`)。plain upstream の `ghcr.io/siderolabs/installer` には overlay が無く、**RPi5 で起動しない成果物になる**
+  - `worker.yaml` / `controlplane.yaml` の `install.image` は 2026-08-10 にこの factory image へ修正済 (再インストール経路の保険)
+  - ただし **`talosctl upgrade` は machineconfig の `install.image` を見ない**。CLI のデフォルトはクライアント版数由来の plain upstream なので、**upgrade 時は毎回 `--image` で factory image を明示すること**
 
 ### local-path PV (稼働中: immich 写真 / in-cluster postgres の永続先)
 - SC `local-path` は Flux 管理 (`clusters/homelab/local-path-storage/`)、`WaitForFirstConsumer`。PV は最初に使う pod のノードに固定 (nodeAffinity immutable)
