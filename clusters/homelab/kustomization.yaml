@@ -33,9 +33,7 @@ resources:
   # 実験用の observe DS / exclude patch は live から削除済、本体 toggle DS が
   # 3 ノードで稼働中。live は main の内容と一致しているので adopt はドリフト無し。
   - apps/nic-watchdog
-  # grpc-cqrs-go: gcook DB/role/schema 作成 + SOPS secret + イメージ 0.2.0 固定 +
+  # grpc-cqrs-go: gcook DB/role/schema 作成 + SOPS secret + イメージ 0.3.0 固定 +
   # Envoy の JWT 検証 (Google OAuth) が揃ったので有効化。
-  # ⚠️ Google の sub が ULID でないため業務 RPC はまだ app 側で弾かれる
-  # (認証自体は有効)。sub→ULID マッピングは app リポジトリ側の follow-up。
   # 詳細は apps/grpc-cqrs-go/README.md。
   - apps/grpc-cqrs-go

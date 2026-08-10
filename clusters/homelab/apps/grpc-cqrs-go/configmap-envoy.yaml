@@ -20,10 +20,8 @@ data:
   #   - クライアントは **ID トークン**を送ること。Google の access token は
   #     'ya29.' で始まる不透明トークンで JWKS では検証できない (全部 401 になる)。
   #   - iss が 2 形態あるため provider を 2 つ定義している (下のコメント参照)。
-  #   - **Google の sub は 21 桁の数値文字列で ULID ではない**。app は sub を ULID
-  #     として解釈するため、**JWT 検証を通しても app 側で弾かれる**。app リポジトリ側で
-  #     (issuer, subject) → 内部 ULID のマッピングを実装するのが follow-up。
-  #     つまり今は「認証は効くが業務 RPC はまだ通らない」状態。
+  #   - Google の sub は 21 桁の数値文字列。app は v0.3.0 で identity を不透明文字列と
+  #     して扱うようになった (ULID 前提を撤廃) ので、sub をそのまま user id にできる。
   #   - なお Firebase は x509 (JWKS 非対応) で remote_jwks では使えない。
   #
   # 変更したら必ず validate してから commit すること:

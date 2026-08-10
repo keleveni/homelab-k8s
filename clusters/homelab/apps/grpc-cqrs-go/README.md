@@ -30,17 +30,16 @@ deploy の前提は全て充足済。**認証は有効** (Google OAuth の JWT �
 
 | # | 前提 | 状態 |
 |---|---|---|
-| 1 | イメージ (app / migrate) | ✅ `0.2.0` にタグ固定 (linux/arm64 確認済) |
+| 1 | イメージ (app / migrate) | ✅ `0.3.0` にタグ固定 (linux/arm64 確認済) |
 | 2 | gcook DB / role / schema 作成 | ✅ 作成済 (2026-08-10)。接続・CREATE TABLE 権限まで検証済 |
 | 3 | SOPS secret (`DATABASE_URL`) | ✅ 作成・暗号化済、kustomization に登録済 |
 | 4 | Envoy の JWT 検証 | ✅ Google OAuth で有効化済 (`envoy --mode validate` 通過) |
 | 5 | Cloudflare 公開ホスト名 | ⬜ 未実施 (in-cluster 疎通を確認してから) |
 | 6 | Flux 登録 | ✅ top `kustomization.yaml` で有効化済 |
 
-> ⚠️ **`sub` の不一致により業務 RPC はまだ通らない**。認証 (JWT 検証) は効くが、
-> Google の `sub` が ULID でないため app 側で弾かれる。下の
-> 「follow-up: `sub` → 内部 ULID マッピング」を実装するまでは、
-> health リスナと gRPC health までの疎通確認が到達点。
+app v0.3.0 で identity が不透明文字列化され (ULID 前提を撤廃)、Google の `sub` を
+そのまま user id として扱えるようになった。0.2.0 まで存在した「認証は通るが app 側で
+弾かれる」制約は解消済み。
 
 ### 2. DB / role / schema の作成 (実施済 2026-08-10)
 
@@ -81,7 +80,7 @@ Google 固有の落とし穴:
   トークンで JWKS では検証できず、全リクエストが 401 になる。
 - **`iss` が 2 形態**(`https://accounts.google.com` / `accounts.google.com`)。
   Envoy の `issuer` は完全一致なので provider を 2 つ定義し `requires_any` で受けている。
-- **`sub` が 21 桁の数値文字列で ULID ではない** → 下記 follow-up。
+- `sub` は 21 桁の数値文字列。app v0.3.0 で不透明文字列として扱うので問題ない。
 - Firebase は x509 (JWKS 非対応) なので remote_jwks では使えない。
 
 検証コマンド (ConfigMap から `envoy.yaml` を取り出して):
@@ -91,15 +90,6 @@ docker run --rm -v "$PWD/envoy.yaml:/e.yaml:ro" \
 ```
 ⚠️ macOS では `/tmp` が symlink のため docker が空ファイルをマウントすることがある
 (検証が無言で通ってしまう)。リポジトリ配下など実パスを使うこと。
-
-### follow-up: `sub` → 内部 ULID マッピング (app リポジトリ側)
-
-app は `sub` を ULID として解釈するが、Google の `sub` は数値文字列なので
-**JWT 検証を通しても app 側で弾かれる**。
-[grpc-cqrs-go](https://github.com/kodaikumatani/grpc-cqrs-go) 側で
-`(issuer, subject)` → 内部 ULID のマッピング(初回ログイン時に ULID を発番)を
-実装する方針。IdP を後で変えても内部 ID が変わらず、複数 IdP も並存できる。
-**この homelab リポジトリだけでは完結しない。**
 
 ### 5. Cloudflare 公開ホスト名 (未実施)
 
@@ -117,5 +107,5 @@ app は `sub` を ULID として解釈するが、Google の `sub` は数値文�
 - **probe**: readiness=`/healthz`(app cluster の TCP ヘルスチェック連動=app 死亡で Service
   から外す)、liveness=`/livez`(Envoy 自体の生存)。app の crash は自動再起動されるが、
   **hang 検知は app 側の gRPC health service 登録が必要**(app repo の follow-up)。
-- **`sub` = ULID 前提**。Google の `sub` は数値文字列なので未対応 → 上の
-  「follow-up: `sub` → 内部 ULID マッピング」参照 (app リポジトリ側で対応する方針)。
+- **identity は不透明文字列**(app v0.3.0 以降)。`sub` をそのまま user id として扱う。
+  0.2.0 までの ULID 前提は撤廃済 (`users.id` / `recipes.user_id` は varchar(255))。
