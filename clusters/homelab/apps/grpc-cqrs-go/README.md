@@ -139,6 +139,26 @@ grpcurl gcook.keleveni.com:443 list
   cloudflared を ingress-nginx ではなく `grpc-cqrs-go` Service へ直接向けると一段減らせる。
   ingress-nginx は `grpc_pass` + server ブロックの `http2 on;` で **平文 80 でも h2c を
   受けられる**ことを確認済 (controller v1.15.1 / nginx 1.27.1)。
+- **Envoy の外向き cluster には `dns_lookup_family: V4_ONLY` が必須**。既定の AUTO は
+  「AAAA が 1 件でも返れば A を引かない」ため、この cluster (IPv6 egress 無し) では
+  到達不能な IPv6 だけを掴む。2026-08-10 に `jwks` cluster でこれを踏み、有効な
+  トークンを付けても `Unauthenticated: Jwks remote fetch is failed` になった。
+  **DNS 解決自体は成功して endpoint は healthy 扱いなので極めて気づきにくい**。
+  切り分けは admin(127.0.0.1:9901) の stats を見るのが速い:
+  ```bash
+  kubectl -n grpc-cqrs-go port-forward <pod> 19901:9901
+  curl -s localhost:19901/clusters | grep jwks   # 解決先が [2001:...] なら IPv6 を掴んでいる
+  curl -s localhost:19901/stats | grep -E "jwks|jwt_authn"
+  ```
+  `upstream_cx_connect_fail` が増えて `ssl.handshake` が 0 なら TLS 以前 (= 接続段階)、
+  `ssl.fail_verify_san` が立っていれば証明書の SAN 照合の失敗。
+  ⚠️ **log_level: info では JWKS 取得失敗がログに一切出ない**。追う場合は一時的に
+  `--component-log-level upstream:debug,jwt:debug` を付ける。
+- **ConfigMap を変えても Envoy は自動で読み直さない**。envoy は起動時に config を読むため、
+  `configmap-envoy.yaml` を変更したら **Pod の再起動が必要**
+  (`kubectl -n grpc-cqrs-go rollout restart deploy/grpc-cqrs-go`)。
+  Flux は ConfigMap を更新するだけで rollout を起こさないので、
+  「apply したのに挙動が変わらない」で嵌まりやすい。
 - **信頼ヘッダの扱い**: クライアント送信の `x-endpoint-api-userinfo` は Envoy が
   `header_mutation` で除去し、JWT 検証で付けた値だけを backend に渡す(なりすまし防止)。
   `reflection` は JWT 必須(外部での service 列挙防止)、無認証は `health` のみ。

@@ -172,6 +172,12 @@ data:
         # jwt_authn が cache_duration 600s でキャッシュするので、常時アクセスはしない。
         - name: jwks
           type: STRICT_DNS
+          # ⚠️ 必須。Envoy の既定 (AUTO) は「AAAA が 1 件でも返れば A を引かない」ため、
+          # www.googleapis.com が返す IPv6 だけを掴む。この cluster には IPv6 egress が
+          # 無い (Pod はリンクローカルのみ、::/0 デフォルトルート無し) ので全て到達不能に
+          # なり、JWKS 取得が失敗して全リクエストが "Jwks remote fetch is failed" になる。
+          # しかも DNS 解決は成功して endpoint は healthy 扱いなので気づきにくい。
+          dns_lookup_family: V4_ONLY
           connect_timeout: 5s
           load_assignment:
             cluster_name: jwks
