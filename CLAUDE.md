@@ -52,7 +52,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
         ├── fluent-bit/           # Talos syslog → Grafana Cloud Loki (Flux 管理、稼働中)
         ├── immich/               # (Flux 管理。DB=in-cluster postgres、写真=local-path PVC。immich-db secret は手動維持)
         ├── postgres/             # in-cluster PostgreSQL (immich/vaultwarden DB) + R2 backup CronJob (Flux 管理)
-        ├── nic-watchdog/         # Flux 未登録 (w2 ASPM 実験 #75 と衝突のため defer)
+        ├── nic-watchdog/         # macb wedge の catch-all toggle DS (Flux 管理、3 ノード稼働)
         └── vaultwarden/          # (Flux 管理、DB=in-cluster postgres)
 ```
 
@@ -62,7 +62,8 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 - **Flux v2 (GitOps) 導入済** (2026-07-02 bootstrap 再導入)。`flux bootstrap github --owner=kodaikumatani --repository=homelab-k8s --branch=main --path=clusters/homelab --personal`
 - main に merge → `clusters/homelab/kustomization.yaml` の resources が自動 reconcile。手動確認/急ぎは `flux reconcile source git flux-system && flux reconcile kustomization flux-system`
 - 作業は main から branch → PR → merge。adoption は SSA、既存 live からドリフトしてると初回 apply で 1 回 rolling restart する (git が source of truth になる)
-- **Flux 管理外 (手動維持)**: cilium (手動 helm、kube-system)、monitoring (helm out-of-band、chart `grafana/k8s-monitoring 3.8.8` 手動 pin。4.x は schema 変更で既存 values.yaml が通らない)、nic-watchdog (defer)
+- **Flux 管理外 (手動維持)**: cilium (手動 helm、kube-system)、monitoring (helm out-of-band、chart `grafana/k8s-monitoring 3.8.8` 手動 pin。4.x は schema 変更で既存 values.yaml が通らない)
+- ⚠️ **Flux 管理外の live-only パッチは `kubectl apply -k` で無言で消える**。2026-07-22 の NAS 廃止時、main から `kubectl apply -k apps/nic-watchdog/` した際に、live にしか無かった実験用 exclude patch が上書きされ、w2 の観測実験 (#76) が誰にも気づかれないまま停止した。live だけに置く変更は必ず期限と検証手段をセットにすること
 - Flux 状態/経緯の詳細は memory `project_flux_revival.md`
 
 ### Secrets
@@ -103,15 +104,23 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 | Flux HelmRelease で `spec.upgrade.force: true` | SSA と衝突して使えない (memory `feedback_flux_upgrade_force.md`) |
 | 勝手にコマンド実行 | user は事前説明を求める、実行前に必ず合図待ち |
 
-## Active investigation (2026-06-11 時点)
+## silent network wedge (#43) — 決着済み (2026-08-10)
 
-**「沈黙ハング」の正体が node 内部の silent network-path wedge と判明** (重大な仮説転換)。従来の NVMe/PCIe compute hang 説は後退。
+**原因 = `macb` の TSO/GSO TX-ring race。PCIe ASPM でも NVMe でもない。** 上流 siderolabs/sbc-raspberrypi#91 が機構を説明: multi-segment skb が TX DMA head を進めずに queue でき、`trans_start` が更新され続けるため汎用 `dev_watchdog` が永久に発火しない → **カーネルログを一切残さない silent wedge**。
 
-- 6/5 イベントを NAS 常駐 UART/ping-watch が完全捕捉 → **ノードは生存・network データパスだけ wedge** を初めて可視化 (Issue #43 の 2026-06-10/06-11 コメント、memory `project_nvme_pcie_hang.md`)
-- 物理切り分け確定: **cable 抜き差し=復活せず / reboot=即復活** → node 内部 wedge、switch/cable 棄却
-- 容疑: RPi5 の onboard NIC (`macb`/`end0`) がぶら下がる **RP1 southbridge 経由の内部 PCIe link**。NVMe は別 PCIe ドメインなので無傷
-- **調査の穴**: 過去の AER baseline は NVMe 側 (`0001:xx`) のみ、**RP1 側 (`0000:xx`) の AER は未確認**
-- 外部観測は NAS 常駐だったが **NAS 廃止 (2026-07-22) に伴い撤去済** → 現在 UART/ping-watch の外部オブザーバは無い。再開するには観測対象外の別ホストが要る。UART serial 対応: `029QEVEH`=w1 / `02U9PU7B`=w2 (cp は UART 無し)
+判定根拠 (二重解離):
+
+| 方向 | 結果 |
+|---|---|
+| 除去 | n=10〜11 の wedge は**全て `pcie_aspm=off` の状態で発生** (#43 のタイトルそのもの) → ASPM は必要条件でない |
+| 追加 | v1.13.0 → **v1.13.4 で消滅**。差分は macb TX-stall watchdog patch (siderolabs/pkgs #1526/#1546 → #1564) で **network driver のみ** |
+| 機構 | 上流 #91 が silent 性をコードで説明。#76 STEP 1 で **RP1 側 `0002:` 含む全デバイス AER 全ゼロ** (旧「調査の穴」を埋めて陰性) |
+
+- **ASPM の役割 = 原因ではなく増悪因子**。#75 の load 正規化計測で **macb TX-stall 3×**。v1.13.4 の re-kick が全て救済するため wedge 化しない
+- **これ以上の追加検証は不可能**。因果経路が kernel patch で塞がれており、待っても wedge は出ない。H1 を再検証するには v1.13.0 へ戻す必要があり、割に合わない
+- 実験 #75/#76 は 2026-08-10 に close、**全 3 ノード `pcie_aspm=off` に統一**して収束
+- 別死因との混同注意: **#22 (cp 瞬死) は ASPM が真犯人**。etcd の小 write が数秒毎 → L1 遷移頻発 → 復帰失敗。#43 とは別物で、`pcie_aspm=off` はこちらの対策として必須
+- 外部オブザーバ (UART/ping-watch) は NAS 廃止 (2026-07-22) で撤去済。UART serial 対応: `029QEVEH`=w1 / `02U9PU7B`=w2 (cp は UART 無し)
 - 旧 NVMe/PCIe 段階切り分けメモ: Issue #43 に全文 archive (docs/investigations は撤去)
 
 ## 重要な対策設定 (sysfs 確認可能)
@@ -124,7 +133,11 @@ talosctl list /sys/bus/pci/devices/0001:01:00.0/link/ -n 192.168.1.100
 # → 空 (l1_aspm 等が無い) = ASPM 完全 disable
 ```
 
-これらは idle 由来 wedge を防ぐが、active trigger には効かない (詳細は Issue #43)。
+**3 ノードとも同一設定** (2026-08-10 に統一。それ以前は #75/#76 の実験で w1=素・w2=`policy=powersave` に分岐していた)。
+
+これは **#22 (cp 瞬死 = PCIe L1 復帰失敗) の恒久対策**であって、#43 の network wedge には効かない (そちらは macb 側で v1.13.4 の kernel patch が対処済)。
+
+ノード別に分岐させないこと: kernel arg の変更は `talosctl upgrade` が必要で即応できないのに対し、危険度を決める DB/etcd の載っているノードは pod 再配置で動く (実際 2026-07 の NAS 廃止で postgres が w2 へ移動し、「worker は NVMe idle だから安全」という前提が無言で崩れた)。
 
 ## 参考コマンド
 
