@@ -146,7 +146,14 @@ data:
 
       clusters:
         # backend = 同一 Pod の app(loopback)。gRPC = HTTP/2。
-        # C2: TCP アクティブヘルスチェックで app プロセスの生死を検知し /healthz に反映。
+        # C2: アクティブヘルスチェックの結果を /healthz に反映し、readinessProbe 経由で
+        # Pod を Service から外す。**gRPC health check を使うこと** — tcp_health_check だと
+        # TCP 接続が成立するだけで healthy 扱いになり、app が hang したり DB を見失っても
+        # 検知できない (Pod が Ready のままトラフィックを受け続ける)。
+        # app は loopback bind で kubelet から直接 probe できないため、app の健全性を見る
+        # 主体はこの Envoy だけ。ここが TCP のままだと app 側の gRPC health service は
+        # 誰にも参照されない。
+        # cluster の health check は listener を通らないので jwt_authn の影響を受けない。
         - name: app
           type: STATIC
           connect_timeout: 1s
@@ -160,7 +167,10 @@ data:
               interval: 5s
               unhealthy_threshold: 2
               healthy_threshold: 1
-              tcp_health_check: {}
+              # /grpc.health.v1.Health/Check を叩き、SERVING 以外を unhealthy とする。
+              # app 側が health service 未登録だと UNIMPLEMENTED = unhealthy になるので、
+              # app のバージョンが対応済みであることを確認してから有効化すること。
+              grpc_health_check: {}
           load_assignment:
             cluster_name: app
             endpoints:
