@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: grpc-cqrs-go
+  namespace: grpc-cqrs-go
+  labels:
+    app: grpc-cqrs-go
+spec:
+  type: ClusterIP
+  selector:
+    app: grpc-cqrs-go
+  ports:
+    # Envoy の gRPC リスナのみ公開(app の 50051 は晒さない)
+    - name: grpc
+      port: 8080
+      targetPort: grpc

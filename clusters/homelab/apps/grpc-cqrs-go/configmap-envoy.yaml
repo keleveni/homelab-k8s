@@ -1,0 +1,197 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: envoy-config
+  namespace: grpc-cqrs-go
+data:
+  # Envoy = 前段ゲートウェイ。JWT を検証し、検証済み payload を
+  # x-endpoint-api-userinfo(ESP 互換)で backend(app) へ渡す。GCP 非依存。
+  # app は同一 Pod の loopback。Service はこの Envoy の :8080 だけを晒す。
+  #
+  # セキュリティ上の要点:
+  #   - S1: クライアント送信の x-endpoint-api-userinfo は header_mutation で必ず除去し、
+  #         Envoy が JWT 検証して付けた値だけを backend に渡す(なりすまし防止)。
+  #   - S2: reflection は無認証にしない(外部公開経路での service 列挙を防ぐ)。health のみ免除。
+  #
+  # IdP = **Google OAuth** (2026-08-10 有効化)。audience は OAuth クライアントの
+  # client_id。client_secret はここでは不要 (検証は JWKS の公開鍵だけで完結する)。
+  #
+  # ── Google 固有の注意 ───────────────────────────────────────────────
+  #   - クライアントは **ID トークン**を送ること。Google の access token は
+  #     'ya29.' で始まる不透明トークンで JWKS では検証できない (全部 401 になる)。
+  #   - iss が 2 形態あるため provider を 2 つ定義している (下のコメント参照)。
+  #   - Google の sub は 21 桁の数値文字列。app は v0.3.0 で identity を不透明文字列と
+  #     して扱うようになった (ULID 前提を撤廃) ので、sub をそのまま user id にできる。
+  #   - なお Firebase は x509 (JWKS 非対応) で remote_jwks では使えない。
+  #
+  # 変更したら必ず validate してから commit すること:
+  #   docker run --rm -v "$PWD/envoy.yaml:/e.yaml:ro" \
+  #     envoyproxy/envoy:distroless-v1.34.1 --mode validate -c /e.yaml
+  envoy.yaml: |
+    admin:
+      address:
+        socket_address: { address: 127.0.0.1, port_value: 9901 }
+
+    static_resources:
+      listeners:
+        # gRPC ingress。Service/Ingress はここへ流す。
+        - name: ingress
+          address:
+            socket_address: { address: 0.0.0.0, port_value: 8080 }
+          filter_chains:
+            - filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: ingress_http
+                    codec_type: AUTO
+                    route_config:
+                      name: local_route
+                      virtual_hosts:
+                        - name: backend
+                          domains: ["*"]
+                          routes:
+                            - match: { prefix: "/" }
+                              route:
+                                cluster: app
+                                timeout: 0s
+                    http_filters:
+                      # S1: 入ってきた信頼ヘッダを最初に落とす(jwt_authn が後で正規の値を付ける)
+                      - name: envoy.filters.http.header_mutation
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.header_mutation.v3.HeaderMutation
+                          mutations:
+                            request_mutations:
+                              - remove: x-endpoint-api-userinfo
+                      # --- JWT 検証 (Google OAuth) ---
+                      - name: envoy.filters.http.jwt_authn
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+                          providers:
+                            # Google の ID トークンは iss が "https://accounts.google.com" と
+                            # "accounts.google.com" の 2 形態を取り得る (Google 自身が両方を正と
+                            # している)。Envoy の issuer は完全一致なので片方だけだと忘れた頃に
+                            # 401 が出る。両方を provider 定義して requires_any で受ける。
+                            google:
+                              issuer: "https://accounts.google.com"
+                              audiences: ["601919210988-se4j9spiuevabd6bpbi0mtm72jud3era.apps.googleusercontent.com"]
+                              forward_payload_header: x-endpoint-api-userinfo
+                              forward: false
+                              remote_jwks:
+                                http_uri:
+                                  uri: "https://www.googleapis.com/oauth2/v3/certs"
+                                  cluster: jwks
+                                  timeout: 5s
+                                cache_duration: { seconds: 600 }
+                            google_bare:
+                              issuer: "accounts.google.com"
+                              audiences: ["601919210988-se4j9spiuevabd6bpbi0mtm72jud3era.apps.googleusercontent.com"]
+                              forward_payload_header: x-endpoint-api-userinfo
+                              forward: false
+                              remote_jwks:
+                                http_uri:
+                                  uri: "https://www.googleapis.com/oauth2/v3/certs"
+                                  cluster: jwks
+                                  timeout: 5s
+                                cache_duration: { seconds: 600 }
+                          rules:
+                            # health のみ無認証(本番 probe 用)。
+                            # S2: reflection は catch-all 側に入れて JWT 必須にする。
+                            - match: { prefix: "/grpc.health." }
+                            - match: { prefix: "/" }
+                              requires:
+                                requires_any:
+                                  requirements:
+                                    - provider_name: google
+                                    - provider_name: google_bare
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+        # kubelet 用ヘルスリスナ(認証なし)。
+        #   /healthz = app cluster の生死を反映(readiness 用、C2 対応)
+        #   /livez   = Envoy 自体の生存(liveness 用。app 死亡で Envoy を再起動させない)
+        - name: health
+          address:
+            socket_address: { address: 0.0.0.0, port_value: 8081 }
+          filter_chains:
+            - filters:
+                - name: envoy.filters.network.http_connection_manager
+                  typed_config:
+                    "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                    stat_prefix: health
+                    route_config:
+                      name: health_route
+                      virtual_hosts:
+                        - name: health
+                          domains: ["*"]
+                          routes:
+                            - match: { path: "/livez" }
+                              direct_response:
+                                status: 200
+                                body: { inline_string: "ok" }
+                    http_filters:
+                      # /healthz は app cluster が 100% healthy のときだけ 200、落ちれば 503
+                      - name: envoy.filters.http.health_check
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.health_check.v3.HealthCheck
+                          pass_through_mode: false
+                          headers:
+                            - name: ":path"
+                              string_match: { exact: "/healthz" }
+                          cluster_min_healthy_percentages:
+                            app: { value: 100 }
+                      - name: envoy.filters.http.router
+                        typed_config:
+                          "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+
+      clusters:
+        # backend = 同一 Pod の app(loopback)。gRPC = HTTP/2。
+        # C2: TCP アクティブヘルスチェックで app プロセスの生死を検知し /healthz に反映。
+        - name: app
+          type: STATIC
+          connect_timeout: 1s
+          typed_extension_protocol_options:
+            envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+              "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+              explicit_http_config:
+                http2_protocol_options: {}
+          health_checks:
+            - timeout: 1s
+              interval: 5s
+              unhealthy_threshold: 2
+              healthy_threshold: 1
+              tcp_health_check: {}
+          load_assignment:
+            cluster_name: app
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address: { address: 127.0.0.1, port_value: 50051 }
+        # JWKS 取得先(TLS)。Google の JWKS = https://www.googleapis.com/oauth2/v3/certs。
+        # jwt_authn が cache_duration 600s でキャッシュするので、常時アクセスはしない。
+        - name: jwks
+          type: STRICT_DNS
+          connect_timeout: 5s
+          load_assignment:
+            cluster_name: jwks
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address: { address: www.googleapis.com, port_value: 443 }
+          transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+              sni: www.googleapis.com
+              # ⚠️ validation_context を省くと Envoy は上流の証明書を検証しない。
+              # JWKS は署名鍵の入手経路なので、差し替えられるとトークン偽造が通る。
+              # CA 検証 + SAN 一致を必須にすること。
+              common_tls_context:
+                validation_context:
+                  trusted_ca:
+                    filename: /etc/ssl/certs/ca-certificates.crt
+                  match_typed_subject_alt_names:
+                    - san_type: DNS
+                      matcher: { exact: "www.googleapis.com" }
