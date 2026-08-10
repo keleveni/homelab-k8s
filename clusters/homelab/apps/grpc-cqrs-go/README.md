@@ -34,11 +34,20 @@ deploy の前提は全て充足済。**認証は有効** (Google OAuth の JWT �
 | 2 | gcook DB / role / schema 作成 | ✅ 作成済 (2026-08-10)。接続・CREATE TABLE 権限まで検証済 |
 | 3 | SOPS secret (`DATABASE_URL`) | ✅ 作成・暗号化済、kustomization に登録済 |
 | 4 | Envoy の JWT 検証 | ✅ Google OAuth で有効化済 (`envoy --mode validate` 通過) |
-| 5 | Cloudflare 公開ホスト名 | ✅ `gcook.keleveni.com` で外部到達を確認 |
+| 5 | Cloudflare 公開ホスト名 | ⚠️ 設定済だが **body を伴う応答が届かない** (下記) |
 | 6 | Flux 登録 | ✅ top `kustomization.yaml` で有効化済 |
 
-**稼働中** (2026-08-10 に外部公開まで到達)。経路は
-`Cloudflare → cloudflared → ingress-nginx (grpc_pass) → Envoy :8080 [JWT 検証] → app 127.0.0.1:50051`。
+**in-cluster では完全に稼働中**。経路は
+`ingress-nginx (grpc_pass) → Envoy :8080 [JWT 検証] → app 127.0.0.1:50051`。
+
+⚠️ **外部 (Cloudflare 経由) は実用になっていない**。エラー応答は通るが成功応答が
+届かないため、現時点の**サポート経路は port-forward**。詳細は「5. Cloudflare 公開ホスト名」。
+
+```bash
+kubectl -n grpc-cqrs-go port-forward svc/grpc-cqrs-go 18080:8080
+grpcurl -plaintext -H "authorization: Bearer $ID_TOKEN" \
+  -d '{"id":"<recipe id>"}' localhost:18080 recipe.RecipeService/GetRecipe
+```
 
 app v0.3.0 で identity が不透明文字列化され (ULID 前提を撤廃)、Google の `sub` を
 そのまま user id として扱えるようになった。0.2.0 まで存在した「認証は通るが app 側で
@@ -94,49 +103,88 @@ docker run --rm -v "$PWD/envoy.yaml:/e.yaml:ro" \
 ⚠️ macOS では `/tmp` が symlink のため docker が空ファイルをマウントすることがある
 (検証が無言で通ってしまう)。リポジトリ配下など実パスを使うこと。
 
-### 5. Cloudflare 公開ホスト名 (設定済 2026-08-10)
+### 5. Cloudflare 公開ホスト名 — ⚠️ 未解決 (2026-08-10 時点)
 
-cloudflared は **token 型 = 設定は Cloudflare Zero Trust ダッシュボード側**にあり、
-**git には残らない**。再構築時に必要なので設定内容をここに控える。
+**結論から: Cloudflare 経由の gRPC は body を伴う応答が届かない。** 設定は下記まで
+詰めたが解決せず、クライアントが未定のため深追いを打ち切った。
+**外部公開は保留、in-cluster / port-forward を正とする。**
 
-Zero Trust → Networks → Tunnels → 該当 Tunnel → Public hostname:
+#### ライブ設定 (cloudflared config version=9、実測値)
 
-| 項目 | 値 |
+cloudflared は **token 型 = 設定は Cloudflare Zero Trust ダッシュボード側**にあり
+**git に残らない**。以下は cloudflared のログから取得した実際の config。
+
+```json
+{"hostname":"gcook.keleveni.com",
+ "originRequest":{"http2Origin":true,"noTLSVerify":true},
+ "service":"https://ingress-nginx-controller.ingress-nginx.svc.cluster.local:443"}
+```
+
+| 項目 | 値 | 備考 |
+|---|---|---|
+| Type | **HTTPS** | HTTP では TLS グループが隠れ **HTTP2 トグルに到達できない** |
+| URL | `ingress-nginx-controller.ingress-nginx.svc.cluster.local:443` | IP 直書きは Service 再作成で壊れるので FQDN |
+| No TLS Verify | **ON** | Ingress に `tls:` が無く自己署名証明書に当たるため必須 |
+| HTTP2 connection | **ON** | これが `originRequest.http2Origin: true` の実体 |
+| ゾーンの Network → gRPC | ON | Zero Trust 側とは別設定。**ON でも解決しなかった** |
+
+#### 残っている症状
+
+有効なトークン付きで body を伴う応答を要求すると:
+```
+Response headers received:
+  content-type: application/grpc
+  x-envoy-upstream-service-time: 1   ← Envoy のヘッダは通過している
+  cf-ray: ...
+Sent 1 request and received 0 responses
+ERROR: Code: Internal  Message: server closed the stream without sending trailers
+```
+**レスポンスヘッダは届くのに DATA フレームが届かない。** trailer だけの問題ではない。
+一方、body 0 バイトの応答 (`Jwt is missing` / `NotFound` / `Unimplemented` 等) は通る。
+
+#### 切り分け結果 (ホップ単位で実測)
+
+| 経路 | body を伴う応答 |
 |---|---|
-| Subdomain / Domain | `gcook` / `keleveni.com` |
-| Type | **HTTP** |
-| URL | `ingress-nginx-controller.ingress-nginx.svc.cluster.local:80` |
-| gRPC | **ON** (これが無いと HTTP/1.1 に落ちて gRPC が壊れる) |
-| HTTP2 origin | ON |
+| app 直 `:50051` (手製ヘッダ) | ✅ |
+| Envoy `:8080` | ✅ |
+| ingress-nginx `:443` | ✅ |
+| **Cloudflare 経由** | ❌ |
 
-あわせてゾーンの Network 設定で gRPC が有効なこと、DNS が proxied (オレンジ雲)
-であることを確認する。
+**オリジン側は全ホップ正常。Cloudflare エッジで確定。**
 
-**なぜ HTTPS ではなく HTTP なのか**: この Ingress に `tls:` を書いていないため、
-443 に向けると ingress-nginx のデフォルト自己署名証明書
-(`CN=Kubernetes Ingress Controller Fake Certificate`) に当たり `noTLSVerify: true`
-が必須になる。クラスタ内通信かつ Tunnel 自体が暗号化済なので、HTTPS にしても
-得るものがなく設定が壊れやすくなるだけ。
+#### 次に試すなら
 
-疎通確認 (トークン無しで叩き、**認証が効いていること**を確認する):
+- **gRPC-Web** (Envoy の `envoy.filters.http.grpc_web`)。gRPC-Web は trailer を
+  **body 内に埋め込む**ので、trailer/framing を壊すプロキシの影響を受けない。
+  **ブラウザは生の gRPC を喋れないので、Web クライアントを作るならどのみち必要**になる。
+  回避策ではなく本来の正解になる可能性が高い。
+- Connect プロトコル (unary が普通の HTTP POST になるので同様に頑健)
+- 外部公開自体をやめ、VPN (Tailscale 等) や LAN 内利用に切り替える
+
+#### 到達済みの疎通確認 (認証が効いていることの確認には使える)
+
 ```bash
 grpcurl gcook.keleveni.com:443 list
-# → Unauthenticated: Jwt is missing  ← これが正常
+# → Unauthenticated: Jwt is missing  ← ここまでは正常に通る
 ```
-`502` や `Unavailable` が返る場合は Cloudflare 側 (gRPC / HTTP2 トグル、proxied) を疑う。
 
 ## 既知の注意点
 
-- **gRPC over Cloudflare Tunnel** は end-to-end HTTP/2 維持が必要。2026-08-10 に
-  実測で全ホップ通過を確認済 (下記) だが、壊れたときは**内側から順に切り分ける**のが速い:
-  1. `kubectl -n grpc-cqrs-go port-forward svc/grpc-cqrs-go 18080:8080` → Envoy 直
-  2. `kubectl -n ingress-nginx port-forward svc/ingress-nginx-controller 18081:80` →
-     `grpcurl -plaintext -authority gcook.keleveni.com localhost:18081 list` (h2c ホップ)
-  3. `grpcurl gcook.keleveni.com:443 list` (Cloudflare 経由)
+- **gRPC over Cloudflare Tunnel は未解決**(「5. Cloudflare 公開ホスト名」参照)。
+  切り分けは**内側から順に、必ず body を伴う応答で**行うこと:
+  1. app 直: `port-forward <pod> 50051:50051` + 手製の `x-endpoint-api-userinfo` ヘッダ
+  2. Envoy: `port-forward svc/grpc-cqrs-go 18080:8080`
+  3. ingress-nginx: `port-forward -n ingress-nginx svc/ingress-nginx-controller 18443:443`
+     → `grpcurl -insecure -authority gcook.keleveni.com ...`
+  4. Cloudflare: `grpcurl gcook.keleveni.com:443 ...`
 
-  いずれも **`Unauthenticated: Jwt is missing` が返れば正常**。1・2 が通って 3 だけ
-  落ちるなら Cloudflare 側の設定。2 で落ちるなら nginx の h2c 問題で、その場合は
-  cloudflared を ingress-nginx ではなく `grpc-cqrs-go` Service へ直接向けると一段減らせる。
+  ⚠️ **body 0 バイトの応答で切り分けてはいけない**。`Jwt is missing` / `NotFound` /
+  `Unimplemented` は **trailers-only 応答**で、`grpc-status` が通常ヘッダに畳まれるため
+  **trailer を壊す経路でも素通りしてしまう**。この罠で「全ホップ OK」と誤判定した。
+  必ず**成功応答 (実データが返る RPC)** で試すこと。`grpcurl -v` を付けると
+  `Response trailers received:` と受信メッセージ数が見えて判別しやすい。
+
   ingress-nginx は `grpc_pass` + server ブロックの `http2 on;` で **平文 80 でも h2c を
   受けられる**ことを確認済 (controller v1.15.1 / nginx 1.27.1)。
 - **Envoy の外向き cluster には `dns_lookup_family: V4_ONLY` が必須**。既定の AUTO は
