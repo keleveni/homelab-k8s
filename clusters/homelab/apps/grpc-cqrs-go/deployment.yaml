@@ -40,7 +40,7 @@ spec:
         # ⚠️ gcook DB / role / schema は事前作成が前提(migration は CREATE SCHEMA を含まない)。
         - name: migrate
           # C1: タグ固定(再現性 + Renovate 追従)。運用で digest 固定も可。
-          image: ghcr.io/kodaikumatani/grpc-cqrs-go-migrate:0.3.0
+          image: ghcr.io/kodaikumatani/grpc-cqrs-go-migrate:0.4.0
           imagePullPolicy: IfNotPresent
           env:
             - name: DATABASE_URL
@@ -64,7 +64,7 @@ spec:
         # --- app: gRPC 本体。loopback bind = 同一 Pod の Envoy からのみ到達 ---
         - name: app
           # C1: タグ固定(再現性 + Renovate 追従)。運用で digest 固定も可。
-          image: ghcr.io/kodaikumatani/grpc-cqrs-go:0.3.0
+          image: ghcr.io/kodaikumatani/grpc-cqrs-go:0.4.0
           imagePullPolicy: IfNotPresent
           args:
             - -host=127.0.0.1
