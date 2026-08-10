@@ -1,0 +1,11 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - configmap-envoy.yaml
+  - deployment.yaml
+  - service.yaml
+  - ingress.yaml
+  # SOPS 暗号化 secret。Flux が in-cluster 復号して適用する。
+  # ⚠️ 有効化前に .example から grpc-cqrs-go-db.sops.yaml を作成し、下行のコメントを外す。
+  # - secrets/grpc-cqrs-go-db.sops.yaml

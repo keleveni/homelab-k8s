@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grpc-cqrs-go
+  namespace: grpc-cqrs-go
+  annotations:
+    # backend(Envoy) へは gRPC(h2c)で流す
+    nginx.ingress.kubernetes.io/backend-protocol: "GRPC"
+    # Cloudflare Tunnel 経由 = 外部 TLS は Cloudflare 終端、内部は HTTP
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+spec:
+  ingressClassName: nginx
+  rules:
+    # ⚠️ ホスト名は要調整。加えて Cloudflare 側で公開ホスト名(この host → ingress-nginx)を
+    #    追加し、gRPC/HTTP2 origin を有効化すること(cloudflared は token 型 = ダッシュボード設定)。
+    - host: grpc.keleveni.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grpc-cqrs-go
+                port:
+                  number: 8080

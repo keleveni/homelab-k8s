@@ -33,3 +33,6 @@ resources:
   # 実験用の observe DS / exclude patch は live から削除済、本体 toggle DS が
   # 3 ノードで稼働中。live は main の内容と一致しているので adopt はドリフト無し。
   - apps/nic-watchdog
+  # grpc-cqrs-go: 前提(イメージ build / DB 作成 / SOPS secret / Envoy IdP /
+  # Cloudflare 公開ホスト名)が揃うまで無効。手順は apps/grpc-cqrs-go/README.md。
+  # - apps/grpc-cqrs-go
