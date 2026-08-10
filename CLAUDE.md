@@ -52,7 +52,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
         ├── fluent-bit/           # Talos syslog → Grafana Cloud Loki (Flux 管理、稼働中)
         ├── immich/               # (Flux 管理。DB=in-cluster postgres、写真=local-path PVC。immich-db secret は手動維持)
         ├── postgres/             # in-cluster PostgreSQL (immich/vaultwarden DB) + R2 backup CronJob (Flux 管理)
-        ├── nic-watchdog/         # macb wedge の catch-all toggle DS (Flux 管理、3 ノード稼働)
+        ├── nic-watchdog/         # macb wedge 検知 DS (Flux 管理、3 ノード。#43 決着後 observe に降格=検知/ログのみ、toggle せず)
         └── vaultwarden/          # (Flux 管理、DB=in-cluster postgres)
 ```
 

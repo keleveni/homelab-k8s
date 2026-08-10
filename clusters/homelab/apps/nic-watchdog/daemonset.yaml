@@ -31,11 +31,13 @@ spec:
           image: nicolaka/netshoot:v0.16
           command: ["/bin/sh", "/scripts/watchdog.sh"]
           env:
-            # toggle = wedge 検知時に end0 を down/up して自動復旧する (安全網 ON)。
-            # observe で誤検知ゼロを確認済のため toggle を desired state とする。
-            # 発火条件は「gateway + CP が同時に約12秒連続到達不能」と厳しく、誤発火しにくい。
+            # #43 silent wedge は v1.13.4 の macb kernel patch で根治済 (2026-08-10 決着)。
+            # よって end0 を叩く toggle は「直った脅威に能動介入する」= 誤発火リスク > 便益。
+            # observe = 検知しても toggle せずログするだけ (誤発火の実害ゼロ)。kernel fix が
+            # 崩れて wedge が再発しないかの "検知役" として常駐 (NAS 廃止で UART 観測を失った代替)。
+            # observe の "WOULD recover" ログを Grafana Cloud (alloy-logs→Loki) でアラートする。
             - name: MODE
-              value: "toggle"
+              value: "observe"
             - name: IFACE
               value: "end0"
             - name: PROBES
