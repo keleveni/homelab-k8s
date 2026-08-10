@@ -30,7 +30,7 @@ deploy の前提は全て充足済。**認証は有効** (Google OAuth の JWT �
 
 | # | 前提 | 状態 |
 |---|---|---|
-| 1 | イメージ (app / migrate) | ✅ `0.3.0` にタグ固定 (linux/arm64 確認済) |
+| 1 | イメージ (app / migrate) | ✅ `0.4.0` にタグ固定 (linux/arm64 確認済) |
 | 2 | gcook DB / role / schema 作成 | ✅ 作成済 (2026-08-10)。接続・CREATE TABLE 権限まで検証済 |
 | 3 | SOPS secret (`DATABASE_URL`) | ✅ 作成・暗号化済、kustomization に登録済 |
 | 4 | Envoy の JWT 検証 | ✅ Google OAuth で有効化済 (`envoy --mode validate` 通過) |
