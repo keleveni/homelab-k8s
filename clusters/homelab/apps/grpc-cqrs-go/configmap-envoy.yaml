@@ -13,10 +13,22 @@ data:
   #         Envoy が JWT 検証して付けた値だけを backend に渡す(なりすまし防止)。
   #   - S2: reflection は無認証にしない(外部公開経路での service 列挙を防ぐ)。health のみ免除。
   #
-  # ⚠️ 有効化前に <ISSUER>/<AUDIENCE>/<JWKS_URI>/<JWKS_HOST> を実 IdP の値に置換すること。
-  #    未置換のまま deploy すると Envoy が config を読めず CrashLoop する。
-  #    Firebase は x509(JWKS 非対応)なので Envoy remote_jwks では使えない → JWKS を
-  #    公開する IdP(Auth0/Keycloak/Cloudflare Access/Google Sign-In 等)を使う。
+  # IdP = **Google OAuth** (2026-08-10 有効化)。audience は OAuth クライアントの
+  # client_id。client_secret はここでは不要 (検証は JWKS の公開鍵だけで完結する)。
+  #
+  # ── Google 固有の注意 ───────────────────────────────────────────────
+  #   - クライアントは **ID トークン**を送ること。Google の access token は
+  #     'ya29.' で始まる不透明トークンで JWKS では検証できない (全部 401 になる)。
+  #   - iss が 2 形態あるため provider を 2 つ定義している (下のコメント参照)。
+  #   - **Google の sub は 21 桁の数値文字列で ULID ではない**。app は sub を ULID
+  #     として解釈するため、**JWT 検証を通しても app 側で弾かれる**。app リポジトリ側で
+  #     (issuer, subject) → 内部 ULID のマッピングを実装するのが follow-up。
+  #     つまり今は「認証は効くが業務 RPC はまだ通らない」状態。
+  #   - なお Firebase は x509 (JWKS 非対応) で remote_jwks では使えない。
+  #
+  # 変更したら必ず validate してから commit すること:
+  #   docker run --rm -v "$PWD/envoy.yaml:/e.yaml:ro" \
+  #     envoyproxy/envoy:distroless-v1.34.1 --mode validate -c /e.yaml
   envoy.yaml: |
     admin:
       address:
@@ -53,18 +65,34 @@ data:
                           mutations:
                             request_mutations:
                               - remove: x-endpoint-api-userinfo
+                      # --- JWT 検証 (Google OAuth) ---
                       - name: envoy.filters.http.jwt_authn
                         typed_config:
                           "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
                           providers:
-                            oidc:
-                              issuer: "<ISSUER>"
-                              audiences: ["<AUDIENCE>"]
+                            # Google の ID トークンは iss が "https://accounts.google.com" と
+                            # "accounts.google.com" の 2 形態を取り得る (Google 自身が両方を正と
+                            # している)。Envoy の issuer は完全一致なので片方だけだと忘れた頃に
+                            # 401 が出る。両方を provider 定義して requires_any で受ける。
+                            google:
+                              issuer: "https://accounts.google.com"
+                              audiences: ["601919210988-se4j9spiuevabd6bpbi0mtm72jud3era.apps.googleusercontent.com"]
                               forward_payload_header: x-endpoint-api-userinfo
                               forward: false
                               remote_jwks:
                                 http_uri:
-                                  uri: "<JWKS_URI>"
+                                  uri: "https://www.googleapis.com/oauth2/v3/certs"
+                                  cluster: jwks
+                                  timeout: 5s
+                                cache_duration: { seconds: 600 }
+                            google_bare:
+                              issuer: "accounts.google.com"
+                              audiences: ["601919210988-se4j9spiuevabd6bpbi0mtm72jud3era.apps.googleusercontent.com"]
+                              forward_payload_header: x-endpoint-api-userinfo
+                              forward: false
+                              remote_jwks:
+                                http_uri:
+                                  uri: "https://www.googleapis.com/oauth2/v3/certs"
                                   cluster: jwks
                                   timeout: 5s
                                 cache_duration: { seconds: 600 }
@@ -73,7 +101,11 @@ data:
                             # S2: reflection は catch-all 側に入れて JWT 必須にする。
                             - match: { prefix: "/grpc.health." }
                             - match: { prefix: "/" }
-                              requires: { provider_name: oidc }
+                              requires:
+                                requires_any:
+                                  requirements:
+                                    - provider_name: google
+                                    - provider_name: google_bare
                       - name: envoy.filters.http.router
                         typed_config:
                           "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
@@ -138,7 +170,8 @@ data:
                   - endpoint:
                       address:
                         socket_address: { address: 127.0.0.1, port_value: 50051 }
-        # JWKS 取得先(TLS)。<JWKS_HOST> は JWKS_URI のホスト名。
+        # JWKS 取得先(TLS)。Google の JWKS = https://www.googleapis.com/oauth2/v3/certs。
+        # jwt_authn が cache_duration 600s でキャッシュするので、常時アクセスはしない。
         - name: jwks
           type: STRICT_DNS
           connect_timeout: 5s
@@ -148,9 +181,19 @@ data:
               - lb_endpoints:
                   - endpoint:
                       address:
-                        socket_address: { address: <JWKS_HOST>, port_value: 443 }
+                        socket_address: { address: www.googleapis.com, port_value: 443 }
           transport_socket:
             name: envoy.transport_sockets.tls
             typed_config:
               "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
-              sni: <JWKS_HOST>
+              sni: www.googleapis.com
+              # ⚠️ validation_context を省くと Envoy は上流の証明書を検証しない。
+              # JWKS は署名鍵の入手経路なので、差し替えられるとトークン偽造が通る。
+              # CA 検証 + SAN 一致を必須にすること。
+              common_tls_context:
+                validation_context:
+                  trusted_ca:
+                    filename: /etc/ssl/certs/ca-certificates.crt
+                  match_typed_subject_alt_names:
+                    - san_type: DNS
+                      matcher: { exact: "www.googleapis.com" }
