@@ -63,6 +63,28 @@
       dependencyDashboardApproval: true,
     },
     {
+      // grpc-cqrs-go は自前アプリ。app と migrate は **同一タグで同時に release される**
+      // (CI が release published で 2 イメージを同一タグで push) ため、別々の PR になると
+      // 片方だけ上がって migration とアプリのバージョンがズレる。必ず 1 PR にまとめる。
+      description: "grpc-cqrs-go の app/migrate は 1 PR にまとめる",
+      matchPackageNames: [
+        "ghcr.io/kodaikumatani/grpc-cqrs-go",
+        "ghcr.io/kodaikumatani/grpc-cqrs-go-migrate",
+      ],
+      groupName: "grpc-cqrs-go",
+    },
+    {
+      // 全体では patch:{enabled:false} にしているが、自前アプリの patch release
+      // (バグ修正) は取りこぼしたくないので、この 2 つだけ patch も PR にする。
+      description: "grpc-cqrs-go は patch も PR にする",
+      matchPackageNames: [
+        "ghcr.io/kodaikumatani/grpc-cqrs-go",
+        "ghcr.io/kodaikumatani/grpc-cqrs-go-migrate",
+      ],
+      matchUpdateTypes: ["patch"],
+      enabled: true,
+    },
+    {
       // Cilium (CNI) は手動 helm・Flux 管理外。helmrelease.yaml は flux manager の走査対象
       // だが merge しても Flux が適用しない (kustomization 未登録) ため、自動 PR は drift の元。
       // → dashboard-only にし、適用は手動 helm upgrade。enabled:true で patch も可視化。
