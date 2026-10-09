@@ -15,8 +15,9 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 | Layer | Component |
 |-------|-----------|
 | OS | Talos Linux v1.13.9 |
-| Kubernetes | v1.35.2 |
-| Container Runtime | containerd 2.2.4 |
+| Kernel | 6.18.44-talos (Talos bundled) |
+| Kubernetes | v1.35.2 (Talos bundled) |
+| Container Runtime | containerd 2.2.7 (Talos bundled) |
 | CNI | Cilium 1.19.3 (kube-proxy replacement) |
 | Storage (system) | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
 | Storage (persistent) | local-path SC (NVMe) + in-cluster PostgreSQL (immich/vaultwarden DB) |
