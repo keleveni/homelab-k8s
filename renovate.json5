@@ -4,10 +4,10 @@
   // 基本プリセット。Dependency Dashboard / 妥当なグルーピング / monorepo 集約などを含む。
   extends: ["config:recommended"],
 
-  // flux-system/ (gotk-components 等の bootstrap 生成物) は Renovate 対象外。
-  // Flux の upgrade は controller image を個別に直編集するのではなく、
-  // flux CLI 更新 + `flux bootstrap` 再実行でまとめて行う。
-  ignorePaths: ["clusters/homelab/flux-system/**"],
+  // flux-system/ の gotk-components.yaml は Renovate が controller image の更新 PR を作成する。
+  // merge すると Flux が自己 reconcile して controllers が更新される。
+  // gotk-sync.yaml 等の bootstrap 生成メタファイルは対象外にする。
+  ignorePaths: ["clusters/homelab/flux-system/gotk-sync.yaml"],
 
   // clusters/ 配下の YAML から、コンテナ image tag / digest を検出する (kubernetes manager)。
   // 加えて Talos machine config (repo root の controlplane.yaml / worker.yaml) からも
@@ -85,13 +85,11 @@
       enabled: true,
     },
     {
-      // Cilium (CNI) は手動 helm・Flux 管理外。helmrelease.yaml は flux manager の走査対象
-      // だが merge しても Flux が適用しない (kustomization 未登録) ため、自動 PR は drift の元。
-      // → dashboard-only にし、適用は手動 helm upgrade。enabled:true で patch も可視化。
-      description: "Cilium (手動 helm) は dashboard-only",
+      // Cilium (CNI) は手動 helm・Flux 管理外。PR は merge しても Flux が適用しないが、
+      // 新バージョンの通知として PR を作成する。適用は手動 helm upgrade。
+      description: "Cilium (手動 helm) は PR で通知、適用は手動",
       matchFileNames: ["clusters/homelab/cilium/**"],
       enabled: true,
-      dependencyDashboardApproval: true,
     },
   ],
 }
