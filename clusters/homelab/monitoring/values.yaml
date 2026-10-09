@@ -2,7 +2,7 @@ cluster:
   name: homelab
 
 destinations:
-  - name: grafana-cloud-metrics
+  grafana-cloud-metrics:
     type: prometheus
     url: https://prometheus-prod-49-prod-ap-northeast-0.grafana.net/api/prom/push
     secret:
@@ -14,7 +14,7 @@ destinations:
       usernameKey: metrics-username
       passwordKey: metrics-password
 
-  - name: grafana-cloud-logs
+  grafana-cloud-logs:
     type: loki
     url: https://logs-prod-030.grafana.net/loki/api/v1/push
     secret:
@@ -28,16 +28,14 @@ destinations:
 
 clusterMetrics:
   enabled: true
-  # opencost / kepler は homelab には不要 + ARM64 で不安定なので OFF のまま
-  opencost:
-    enabled: false
-  kepler:
-    enabled: false
-  # Talos kernel は hung_task_detect_count を export しないため kernel_hung を無効化
-  # + default allowlist に無い RPi5 温度/電圧監視メトリクスを include 追加
-  node-exporter:
-    extraArgs:
-      - --no-collector.kernel_hung
+  collector: alloy-metrics
+
+# Node Exporter metrics (RPi5 温度/電圧/ネットワーク監視)
+hostMetrics:
+  enabled: true
+  collector: alloy-metrics
+  linuxHosts:
+    enabled: true
     metricsTuning:
       includeMetrics:
         - node_hwmon_temp_celsius
@@ -49,62 +47,68 @@ clusterMetrics:
 
 clusterEvents:
   enabled: true
+  collector: alloy-singleton
 
-podLogs:
+podLogsViaLoki:
   enabled: true
+  collector: alloy-logs
 
-integrations:
-  alloy:
-    instances:
-      - name: alloy
-        labelSelectors:
-          app.kubernetes.io/name:
-            - alloy-metrics
-            - alloy-singleton
-            - alloy-logs
+telemetryServices:
+  kube-state-metrics:
+    deploy: true
 
-alloy-metrics:
-  enabled: true
+  node-exporter:
+    deploy: true
+    # Talos kernel は hung_task_detect_count を export しないため kernel_hung を無効化
+    # デフォルトの filesystem exclude args に追記する形で渡す
+    extraArgs:
+      - --no-collector.kernel_hung
+      - --collector.filesystem.fs-types-exclude=^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|erofs|sysfs|tracefs|tmpfs|ramfs)$
+
+collectors:
   # 2 replicas + clustering で片ノード失っても push 継続 (HA)
-  # 2 worker に 1 つずつ pod 分散 (podAntiAffinity requiredDuringScheduling)
-  controller:
-    replicas: 2
-    affinity:
-      podAntiAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          - labelSelector:
-              matchExpressions:
-                - key: app.kubernetes.io/name
-                  operator: In
-                  values:
-                    - alloy-metrics
-            topologyKey: kubernetes.io/hostname
-  alloy:
-    clustering:
-      enabled: true
-    resources:
-      requests:
-        cpu: 100m
-        memory: 128Mi
-      limits:
-        memory: 512Mi
+  alloy-metrics:
+    presets:
+      - clustered
+    controller:
+      replicas: 2
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchExpressions:
+                  - key: app.kubernetes.io/name
+                    operator: In
+                    values:
+                      - alloy-metrics
+              topologyKey: kubernetes.io/hostname
+    alloy:
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+        limits:
+          memory: 512Mi
 
-alloy-singleton:
-  enabled: true
-  alloy:
-    resources:
-      requests:
-        cpu: 50m
-        memory: 64Mi
-      limits:
-        memory: 256Mi
+  alloy-singleton:
+    presets:
+      - singleton
+    alloy:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
 
-alloy-logs:
-  enabled: true
-  alloy:
-    resources:
-      requests:
-        cpu: 50m
-        memory: 64Mi
-      limits:
-        memory: 256Mi
+  alloy-logs:
+    presets:
+      - daemonset
+      - filesystem-log-reader
+    alloy:
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
