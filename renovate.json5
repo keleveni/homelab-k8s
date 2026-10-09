@@ -4,6 +4,10 @@
   // 基本プリセット。Dependency Dashboard / 妥当なグルーピング / monorepo 集約などを含む。
   extends: ["config:recommended"],
 
+  // デフォルトは auto-apply (merge → Flux が自動適用)。
+  // 手動作業が必要な PR は packageRules で manual-apply に上書きする。
+  labels: ["auto-apply"],
+
   // flux-system/ の gotk-components.yaml は Renovate が controller image の更新 PR を作成する。
   // merge すると Flux が自己 reconcile して controllers が更新される。
   // gotk-sync.yaml 等の bootstrap 生成メタファイルは対象外にする。
@@ -54,6 +58,7 @@
       matchFileNames: ["controlplane.yaml", "worker.yaml"],
       enabled: true,
       dependencyDashboardApproval: true,
+      labels: ["manual-apply"],
     },
     {
       // Talos OS version は minor/major で PR を作る (適用は手動 talosctl upgrade)。
@@ -61,6 +66,7 @@
       description: "Talos OS version は minor/major で PR",
       matchDepNames: ["siderolabs/talos"],
       enabled: true,
+      labels: ["manual-apply"],
     },
     {
       // grpc-cqrs-go は自前アプリ。app と migrate は **同一タグで同時に release される**
@@ -90,6 +96,7 @@
       description: "Cilium (手動 helm) は PR で通知、適用は手動",
       matchFileNames: ["clusters/homelab/cilium/**"],
       enabled: true,
+      labels: ["manual-apply"],
     },
   ],
 }
