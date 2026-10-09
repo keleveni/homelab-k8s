@@ -56,11 +56,11 @@
       dependencyDashboardApproval: true,
     },
     {
-      // Talos OS version も同様に dashboard-only (適用は手動 talosctl upgrade)。
-      description: "Talos OS version は dashboard-only",
+      // Talos OS version は minor/major で PR を作る (適用は手動 talosctl upgrade)。
+      // patch は全体の patch:{enabled:false} により対象外。
+      description: "Talos OS version は minor/major で PR",
       matchDepNames: ["siderolabs/talos"],
       enabled: true,
-      dependencyDashboardApproval: true,
     },
     {
       // grpc-cqrs-go は自前アプリ。app と migrate は **同一タグで同時に release される**
