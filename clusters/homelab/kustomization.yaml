@@ -37,3 +37,6 @@ resources:
   # Envoy の JWT 検証 (Google OAuth) が揃ったので有効化。
   # 詳細は apps/grpc-cqrs-go/README.md。
   - apps/grpc-cqrs-go
+  # lgtv-devmode: LG TV の Developer Mode session を週次延長する CronJob。
+  # 失効すると Disney+ ボタン用 YouTube ランチャー (dev install) が TV から消える。
+  - apps/lgtv-devmode

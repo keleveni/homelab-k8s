@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: lgtv-devmode-extend
+  namespace: lgtv-devmode
+spec:
+  # LG webOS TV の Developer Mode セッション (約 1000h で失効) を週次で延長する。
+  # 失効すると dev install した Disney+ ボタン用 YouTube ランチャーが TV から消える。
+  # 非公式 API (webosbrew の dev-manager 等と同じ endpoint)。
+  schedule: "0 10 * * 1"
+  timeZone: Asia/Tokyo
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: extend
+              image: curlimages/curl:8.23.0
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  base=https://developer.lge.com/secure
+                  res=$(curl -fsS --max-time 30 "$base/ResetDevModeSession.dev?sessionToken=$SESSION_TOKEN")
+                  left=$(curl -fsS --max-time 30 "$base/CheckDevModeSession.dev?sessionToken=$SESSION_TOKEN")
+                  echo "reset: $res"
+                  echo "check: $left"
+                  # 失効済み / token 不一致だと result が success にならない → Job を失敗させる
+                  case "$res" in *'"success"'*) ;; *) exit 1 ;; esac
+              env:
+                - name: SESSION_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: lgtv-devmode-token
+                      key: SESSION_TOKEN
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  memory: 64Mi
