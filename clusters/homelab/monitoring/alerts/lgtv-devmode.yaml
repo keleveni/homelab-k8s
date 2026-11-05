@@ -1,0 +1,80 @@
+# Grafana-managed alert rules (file provisioning 形式)。正本は repo、Grafana Cloud へは手で import する
+# (手順は README.md)。入力は CronJob lgtv-devmode-extend の最終行ログ:
+#   lgtv-devmode status=ok remaining_hours=999 expires_at=2026-12-17T00:56:16Z
+#   lgtv-devmode status=failed step=reset|check|parse
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: lgtv-devmode
+    folder: homelab
+    interval: 5m
+    rules:
+      # 全 attempt 失敗 (backoffLimit 2 → 計 3 回) を即時通知。1 回目だけの一時失敗では鳴らさない
+      - uid: lgtv-devmode-failed
+        title: LG TV devmode 延長失敗
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 7200, to: 0 }
+            datasourceUid: grafanacloud-logs
+            model:
+              refId: A
+              queryType: range
+              expr: sum(count_over_time({namespace="lgtv-devmode"} |= "lgtv-devmode status=failed" [2h]))
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: gte, params: [3] }
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: LG TV Developer Mode session の延長 Job が全 retry で失敗
+          description: >-
+            `kubectl -n lgtv-devmode logs job/<job>` で http/body を確認。token 不一致なら
+            Developer Mode の OFF→ON で token が変わっている → secret を更新。
+        labels: { app: lgtv-devmode }
+
+      # dead-man: 直近 8 日に status=ok が無い (Job 未実行・コンテナ起動失敗でログ自体が無い場合を含む)、
+      # または延長が効かず残り時間が減っている。週次で ~999h に戻るはずなので 800h 未満 = 1 回以上取りこぼし
+      - uid: lgtv-devmode-remaining-low
+        title: LG TV devmode 残り時間低下
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 691200, to: 0 }
+            datasourceUid: grafanacloud-logs
+            model:
+              refId: A
+              queryType: range
+              expr: >-
+                max(last_over_time({namespace="lgtv-devmode"} |= "lgtv-devmode status=ok"
+                | logfmt | unwrap remaining_hours [8d]))
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last }
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator: { type: lt, params: [800] }
+        # ok ログが 8 日間無い = 延長されていない
+        noDataState: Alerting
+        execErrState: Error
+        for: 1h
+        annotations:
+          summary: LG TV Developer Mode session の延長が止まっている (残り {{ $values.B }}h / 1000h)
+          description: >-
+            CronJob lgtv-devmode-extend が 8 日以上成功していないか、延長しても残り時間が回復していない。
+            失効すると dev install したアプリが TV から消える。
+        labels: { app: lgtv-devmode }
