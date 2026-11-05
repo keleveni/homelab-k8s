@@ -20,6 +20,9 @@ spec:
           restartPolicy: Never
           securityContext:
             runAsNonRoot: true
+            # image の USER は名前指定 (curl_user) で kubelet が non-root 判定できないため数値で明示
+            runAsUser: 100
+            runAsGroup: 101
             seccompProfile:
               type: RuntimeDefault
           containers:
@@ -28,14 +31,35 @@ spec:
               command: ["/bin/sh", "-c"]
               args:
                 - |
-                  set -eu
+                  set -u
                   base=https://developer.lge.com/secure
-                  res=$(curl -fsS --max-time 30 "$base/ResetDevModeSession.dev?sessionToken=$SESSION_TOKEN")
-                  left=$(curl -fsS --max-time 30 "$base/CheckDevModeSession.dev?sessionToken=$SESSION_TOKEN")
-                  echo "reset: $res"
-                  echo "check: $left"
-                  # 失効済み / token 不一致だと result が success にならない → Job を失敗させる
-                  case "$res" in *'"success"'*) ;; *) exit 1 ;; esac
+                  # secret 投入時に混ざりがちな末尾改行等を除去
+                  token=$(printf '%s' "$SESSION_TOKEN" | tr -d '[:space:]')
+                  # $1=endpoint。-f は使わない (4xx の body = 失敗理由がログから消えるため)
+                  call() {
+                    out=$(curl -sS --max-time 30 -G -w '\n%{http_code}' \
+                      --data-urlencode "sessionToken=$token" "$base/$1") || {
+                      echo "$1: curl failed"; return 1; }
+                    code=$(printf '%s\n' "$out" | tail -n 1)
+                    body=$(printf '%s\n' "$out" | sed '$d')
+                    echo "$1: http=$code body=$body"
+                    # 失効済み / token 不一致だと result が success にならない
+                    [ "$code" = 200 ] &&
+                      printf '%s' "$body" | grep -Eq '"result"[[:space:]]*:[[:space:]]*"success"'
+                  }
+                  # 最終行は Grafana alert (monitoring/alerts/lgtv-devmode.yaml) が
+                  # logfmt でパースするので書式を変えないこと
+                  fail() { echo "lgtv-devmode status=failed step=$1"; exit 1; }
+                  call ResetDevModeSession.dev || fail reset
+                  # reset 後の状態確認。ここが success でなければ延長できていない扱い
+                  call CheckDevModeSession.dev || fail check
+                  # 残り時間は errorMsg に "H:M:S" で返る (例 "999:59:58")
+                  hms=$(printf '%s' "$body" |
+                    sed -n 's/.*"errorMsg"[[:space:]]*:[[:space:]]*"\([0-9]*:[0-9]*:[0-9]*\)".*/\1/p')
+                  [ -n "$hms" ] || fail parse
+                  secs=$(echo "$hms" | awk -F: '{ print $1 * 3600 + $2 * 60 + $3 }')
+                  expires=$(date -u -d "@$(( $(date +%s) + secs ))" +%Y-%m-%dT%H:%M:%SZ)
+                  echo "lgtv-devmode status=ok remaining_hours=$(( secs / 3600 )) expires_at=$expires"
               env:
                 - name: SESSION_TOKEN
                   valueFrom:
