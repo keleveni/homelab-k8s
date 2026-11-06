@@ -32,6 +32,10 @@ spec:
               args:
                 - |
                   set -u
+                  # alloy-logs は tail_from_end=true で、ファイル発見前に書かれた行を送らない。
+                  # 数秒で終わる Job だとログが丸ごと Loki に届かず alert が判定できないため、
+                  # file_match の sync (10s) を待ってから出力する
+                  sleep 30
                   base=https://developer.lge.com/secure
                   # secret 投入時に混ざりがちな末尾改行等を除去
                   token=$(printf '%s' "$SESSION_TOKEN" | tr -d '[:space:]')

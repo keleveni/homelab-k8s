@@ -6,7 +6,7 @@ apiVersion: 1
 groups:
   - orgId: 1
     name: lgtv-devmode
-    folder: homelab
+    folder: homelab-alerts
     interval: 5m
     rules:
       # 全 attempt 失敗 (backoffLimit 2 → 計 3 回) を即時通知。1 回目だけの一時失敗では鳴らさない
@@ -40,7 +40,9 @@ groups:
           description: >-
             `kubectl -n lgtv-devmode logs job/<job>` で http/body を確認。token 不一致なら
             Developer Mode の OFF→ON で token が変わっている → secret を更新。
-        labels: { app: lgtv-devmode }
+        labels: { service: lgtv-devmode, severity: warning }
+        # 通知は IRM (mobile push) のみ。policy を経由せず contact point 直指定
+        notification_settings: { receiver: homelab-oncall }
 
       # dead-man: 直近 8 日に status=ok が無い (Job 未実行・コンテナ起動失敗でログ自体が無い場合を含む)、
       # または延長が効かず残り時間が減っている。週次で ~999h に戻るはずなので 800h 未満 = 1 回以上取りこぼし
@@ -77,4 +79,6 @@ groups:
           description: >-
             CronJob lgtv-devmode-extend が 8 日以上成功していないか、延長しても残り時間が回復していない。
             失効すると dev install したアプリが TV から消える。
-        labels: { app: lgtv-devmode }
+        labels: { service: lgtv-devmode, severity: warning }
+        # 通知は IRM (mobile push) のみ。policy を経由せず contact point 直指定
+        notification_settings: { receiver: homelab-oncall }
