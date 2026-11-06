@@ -130,7 +130,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 
 ## 重要な対策設定 (sysfs 確認可能)
 
-`pcie_aspm=off` + `nvme_core.default_ps_max_latency_us=0` を **schematic 経由で UKI に焼き込む** (2026-10 の v1.13.9 upgrade で一度消失 → 2026-11 に w1 → w2 → cp の順で再適用中。全ノード完了したらこの注記を消す):
+`pcie_aspm=off` + `nvme_core.default_ps_max_latency_us=0` を **schematic 経由で UKI に焼き込む** (2026-10 の v1.13.9 upgrade で一度消失 → 2026-11-06 に全 3 ノード再適用済):
 
 ```bash
 talosctl read /proc/cmdline -n 192.168.1.100  # cmdline 確認
