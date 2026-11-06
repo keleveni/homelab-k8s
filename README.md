@@ -202,13 +202,24 @@ kubectl -n vaultwarden create secret generic vaultwarden-rsa-key \
 
 RPi5 向け Talos イメージは [Image Factory](https://factory.talos.dev) でスキーマ生成後に DL する。
 
-- **Schematic ID**: `a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4`
+- **Schematic ID**: `9f6f8580f1c311c35bf28174fab6b451061a9458a7d642a4e9fd439f1f8d809c`
   - Overlay: `siderolabs/sbc-raspberrypi`
   - Extensions: なし
+  - Kernel args (`customization.extraKernelArgs`): `pcie_aspm=off`, `nvme_core.default_ps_max_latency_us=0`
+  - 旧 ID `a636242d…` (kernel args 無し) は使わないこと。schematic を作り直す場合は以下を factory に POST:
+    ```yaml
+    overlay:
+      image: siderolabs/sbc-raspberrypi
+      name: rpi_5
+    customization:
+      extraKernelArgs:
+        - pcie_aspm=off
+        - nvme_core.default_ps_max_latency_us=0
+    ```
 - **DL**:
   ```bash
   curl -L -o talos-arm64-rpi5-v1.13.9.raw.xz \
-    https://factory.talos.dev/image/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4/v1.13.9/metal-arm64.raw.xz
+    https://factory.talos.dev/image/9f6f8580f1c311c35bf28174fab6b451061a9458a7d642a4e9fd439f1f8d809c/v1.13.9/metal-arm64.raw.xz
   ```
   注意: ブラウザの「ページを保存」ではなく必ず**リンク保存** or `curl` で取得する (HTML を保存すると 13KB の壊れたファイルになる)
 - **SD 焼き込み** (mac の例):
@@ -341,9 +352,9 @@ talosctl apply-config -n 192.168.1.101 -f worker.yaml \
   --config-patch $'apiVersion: v1alpha1\nkind: HostnameConfig\nhostname: pi5-w1' \
   --insecure
 
-# 3) upgrade で UKI cmdline に extraKernelArgs を焼き込む (apply-config だけでは反映されない)
+# 3) upgrade で kernel arg 入り UKI (schematic) を install (apply-config だけでは反映されない)
 talosctl upgrade -n 192.168.1.101 \
-  --image factory.talos.dev/metal-installer/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4:v1.13.9 \
+  --image factory.talos.dev/metal-installer/9f6f8580f1c311c35bf28174fab6b451061a9458a7d642a4e9fd439f1f8d809c:v1.13.9 \
   --wait
 ```
 

@@ -1,13 +1,15 @@
 machine:
   install:
-    extraKernelArgs:
-      # RPi5 + KIOXIA KBG60ZNS256G で PCIe L1 ASPM 復帰失敗が
-      # CP (etcd) の瞬死を誘発するため全面無効化。詳細は Issue #22。
-      - pcie_aspm=off
-      # NVMe APST (Autonomous Power State Transition) を無効化。
-      # pcie_aspm=off だけだと device 側で低電力遷移し復帰失敗で
-      # worker 瞬死するケースがあった (.102 が #37 で再現)。詳細 Issue #37。
-      - nvme_core.default_ps_max_latency_us=0
-    # Talos の UKI は cmdline を焼き込み、extraKernelArgs を無視する。
-    # GRUB 側 cmdline を使うように明示して上記 arg を有効化する。
-    grubUseUKICmdline: false
+    # kernel arg は Image Factory schematic の customization.extraKernelArgs で UKI に焼き込む
+    # (schematic 9f6f8580…、README「Talos image」参照)。GRUB はその UKI cmdline を使う:
+    #   - pcie_aspm=off
+    #       RPi5 + KIOXIA KBG60ZNS256G で PCIe L1 ASPM 復帰失敗が
+    #       CP (etcd) の瞬死を誘発するため全面無効化。詳細は Issue #22。
+    #   - nvme_core.default_ps_max_latency_us=0
+    #       NVMe APST を無効化。pcie_aspm=off だけだと device 側で低電力遷移し復帰失敗で
+    #       worker 瞬死するケースがあった (.102 が #37 で再現)。詳細 Issue #37。
+    #
+    # 旧方式 (extraKernelArgs + grubUseUKICmdline: false) は v1.13+ の新 upgrade API が
+    # extraKernelArgs を渡さず、2026-10 の v1.13.9 upgrade で全ノード無言で arg が消えた。
+    # extraKernelArgs と grubUseUKICmdline: true は併用不可 (validation で reject)。
+    grubUseUKICmdline: true

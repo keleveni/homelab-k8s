@@ -13,9 +13,9 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 
 | node | role | IP | OS |
 |---|---|---|---|
-| `pi5-cp` | control plane | 192.168.1.100 | Talos v1.13.4 |
-| `pi5-w1` | worker | 192.168.1.101 | Talos v1.13.4 |
-| `pi5-w2` | worker | 192.168.1.102 | Talos v1.13.4 |
+| `pi5-cp` | control plane | 192.168.1.100 | Talos v1.13.9 |
+| `pi5-w1` | worker | 192.168.1.101 | Talos v1.13.9 |
+| `pi5-w2` | worker | 192.168.1.102 | Talos v1.13.9 |
 
 - K8s v1.35.2、Cilium 1.19.3 (kube-proxy replacement)、containerd 2.x
 - SD ブート + NVMe データ (EPHEMERAL は NVMe)
@@ -86,8 +86,9 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 ### Talos machine config
 - patch 構造: 4 共通 (cilium, kernel-args, talos-logging, volume-ephemeral-nvme) + 1 個別 (`HostnameConfig` を inline 上書き、commit 8156bf9)
 - **kernel arg 変更は `talosctl apply-config` だけでは反映されない** — `talosctl upgrade` で A/B partition swap が必要 (UKI に焼き込まれる)
+- **kernel arg は schematic (`customization.extraKernelArgs`) 側で管理**、machineconfig は `grubUseUKICmdline: true` + `extraKernelArgs` 無し。旧方式 (`extraKernelArgs` + `grubUseUKICmdline: false`) は v1.13+ の新 upgrade API が arg を渡さず、2026-10 の v1.13.9 upgrade で **全ノードの `pcie_aspm=off` が無言で消えていた** (upgrade は成功扱い)。**upgrade 後は必ず `/proc/cmdline` を確認**
 - list 系 (kernelParams 等) は strategic merge で **既存 entry を replace せず append**、JSON 6902 patch は multi-doc で reject される
-- **installer image は必ず RPi5 factory schematic を使う** (`factory.talos.dev/metal-installer/a636242df247ad4aad2e36d1026d8d4727b716a3061749bd7b19651e548f65e4:<version>`、中身は `overlay: siderolabs/sbc-raspberrypi / rpi_5`)。plain upstream の `ghcr.io/siderolabs/installer` には overlay が無く、**RPi5 で起動しない成果物になる**
+- **installer image は必ず RPi5 factory schematic を使う** (`factory.talos.dev/metal-installer/9f6f8580f1c311c35bf28174fab6b451061a9458a7d642a4e9fd439f1f8d809c:<version>`、中身は `overlay: siderolabs/sbc-raspberrypi / rpi_5`)。plain upstream の `ghcr.io/siderolabs/installer` には overlay が無く、**RPi5 で起動しない成果物になる**
   - `worker.yaml` / `controlplane.yaml` の `install.image` は 2026-08-10 にこの factory image へ修正済 (再インストール経路の保険)
   - ただし **`talosctl upgrade` は machineconfig の `install.image` を見ない**。CLI のデフォルトはクライアント版数由来の plain upstream なので、**upgrade 時は毎回 `--image` で factory image を明示すること**
 
@@ -129,7 +130,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 
 ## 重要な対策設定 (sysfs 確認可能)
 
-`pcie_aspm=off` + `nvme_core.default_ps_max_latency_us=0` が **全 3 ノード boot 時に焼き込み済**:
+`pcie_aspm=off` + `nvme_core.default_ps_max_latency_us=0` を **schematic 経由で UKI に焼き込む** (2026-10 の v1.13.9 upgrade で一度消失 → 2026-11 に w1 → w2 → cp の順で再適用中。全ノード完了したらこの注記を消す):
 
 ```bash
 talosctl read /proc/cmdline -n 192.168.1.100  # cmdline 確認
