@@ -18,7 +18,7 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 | Kernel | 6.18.44-talos (Talos bundled) |
 | Kubernetes | v1.35.2 (Talos bundled) |
 | Container Runtime | containerd 2.2.7 (Talos bundled) |
-| CNI | Cilium 1.19.3 (kube-proxy replacement) |
+| CNI | Cilium 1.20.4 (kube-proxy replacement) |
 | Storage (system) | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
 | Storage (persistent) | local-path SC (NVMe) + in-cluster PostgreSQL (immich/vaultwarden DB) |
 | Deployment | **Flux v2 (GitOps)**。main へ push すると `clusters/homelab` が自動 reconcile |
@@ -89,7 +89,7 @@ flux bootstrap github --owner=kodaikumatani --repository=homelab-k8s \
 
 ```bash
 # Cilium (Talos 用 values、kube-system、手動維持)
-helm install cilium cilium/cilium -n kube-system --version 1.19.3 \
+helm install cilium cilium/cilium -n kube-system --version 1.20.4 \
   -f clusters/homelab/cilium/values.yaml
 
 # Grafana Cloud k8s-monitoring (helm out-of-band、chart 3.8.8 pin)

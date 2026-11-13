@@ -17,7 +17,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 | `pi5-w1` | worker | 192.168.1.101 | Talos v1.13.9 |
 | `pi5-w2` | worker | 192.168.1.102 | Talos v1.13.9 |
 
-- K8s v1.35.2、Cilium 1.19.3 (kube-proxy replacement)、containerd 2.x
+- K8s v1.35.2、Cilium 1.20.4 (kube-proxy replacement)、containerd 2.x
 - SD ブート + NVMe データ (EPHEMERAL は NVMe)
 - talosctl は **hostname だと resolve できないことがある**、IP 直指定が無難
 
