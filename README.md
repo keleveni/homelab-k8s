@@ -14,11 +14,9 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 
 | Layer | Component |
 |-------|-----------|
-| OS | Talos Linux v1.13.9 |
-| Kernel | 6.18.44-talos (Talos bundled) |
-| Kubernetes | v1.35.2 (Talos bundled) |
-| Container Runtime | containerd 2.2.7 (Talos bundled) |
-| CNI | Cilium 1.20.4 (kube-proxy replacement) |
+| OS | Talos Linux (version: [`talos/version`](talos/version)) |
+| Kernel / Kubernetes / containerd | Talos bundled (実機の値は `kubectl get nodes -o wide`) |
+| CNI | Cilium, kube-proxy replacement (version: [`clusters/homelab/cilium/helmrelease.yaml`](clusters/homelab/cilium/helmrelease.yaml)) |
 | Storage (system) | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
 | Storage (persistent) | local-path SC (NVMe) + in-cluster PostgreSQL (immich/vaultwarden DB) |
 | Deployment | **Flux v2 (GitOps)**。main へ push すると `clusters/homelab` が自動 reconcile |
@@ -88,7 +86,9 @@ flux bootstrap github --owner=keleveni --repository=homelab-k8s \
 
 ```bash
 # Cilium (Talos 用 values、kube-system、手動維持)
-helm install cilium cilium/cilium -n kube-system --version 1.20.4 \
+# version は helmrelease.yaml を正とする (Renovate が更新 PR を作る)
+CILIUM_VERSION=$(awk '/version:/{print $2; exit}' clusters/homelab/cilium/helmrelease.yaml)
+helm install cilium cilium/cilium -n kube-system --version "$CILIUM_VERSION" \
   -f clusters/homelab/cilium/values.yaml
 
 # Grafana Cloud k8s-monitoring (helm out-of-band、chart 3.8.8 pin)
@@ -218,14 +218,15 @@ RPi5 向け Talos イメージは [Image Factory](https://factory.talos.dev) で
     ```
 - **DL**:
   ```bash
-  curl -L -o talos-arm64-rpi5-v1.13.9.raw.xz \
-    https://factory.talos.dev/image/9f6f8580f1c311c35bf28174fab6b451061a9458a7d642a4e9fd439f1f8d809c/v1.13.9/metal-arm64.raw.xz
+  TALOS_VERSION=$(cat talos/version)
+  curl -L -o talos-arm64-rpi5-$TALOS_VERSION.raw.xz \
+    https://factory.talos.dev/image/9f6f8580f1c311c35bf28174fab6b451061a9458a7d642a4e9fd439f1f8d809c/$TALOS_VERSION/metal-arm64.raw.xz
   ```
   注意: ブラウザの「ページを保存」ではなく必ず**リンク保存** or `curl` で取得する (HTML を保存すると 13KB の壊れたファイルになる)
 - **SD 焼き込み** (mac の例):
   ```bash
   diskutil unmountDisk /dev/diskN
-  xz -dc talos-arm64-rpi5-v1.13.9.raw.xz | sudo dd of=/dev/rdiskN bs=4m status=progress
+  xz -dc talos-arm64-rpi5-$TALOS_VERSION.raw.xz | sudo dd of=/dev/rdiskN bs=4m status=progress
   diskutil eject /dev/diskN
   ```
 
@@ -354,7 +355,7 @@ talosctl apply-config -n 192.168.1.101 -f worker.yaml \
 
 # 3) upgrade で kernel arg 入り UKI (schematic) を install (apply-config だけでは反映されない)
 talosctl upgrade -n 192.168.1.101 \
-  --image factory.talos.dev/metal-installer/9f6f8580f1c311c35bf28174fab6b451061a9458a7d642a4e9fd439f1f8d809c:v1.13.9 \
+  --image factory.talos.dev/metal-installer/9f6f8580f1c311c35bf28174fab6b451061a9458a7d642a4e9fd439f1f8d809c:$(cat talos/version) \
   --wait
 ```
 

@@ -11,13 +11,17 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 
 ## Cluster topology
 
-| node | role | IP | OS |
-|---|---|---|---|
-| `pi5-cp` | control plane | 192.168.1.100 | Talos v1.13.9 |
-| `pi5-w1` | worker | 192.168.1.101 | Talos v1.13.9 |
-| `pi5-w2` | worker | 192.168.1.102 | Talos v1.13.9 |
+| node | role | IP |
+|---|---|---|
+| `pi5-cp` | control plane | 192.168.1.100 |
+| `pi5-w1` | worker | 192.168.1.101 |
+| `pi5-w2` | worker | 192.168.1.102 |
 
-- K8s v1.35.2、Cilium 1.20.4 (kube-proxy replacement)、containerd 2.x
+- Cilium (kube-proxy replacement)、containerd 2.x
+- **version はドキュメントに書かない** (更新漏れで嘘になるため)。正は以下:
+  - Talos: `talos/version` (Renovate が更新 PR。全ノード upgrade 後に merge)
+  - Cilium: `clusters/homelab/cilium/helmrelease.yaml`
+  - K8s / kernel / containerd: Talos 同梱。実機の値は `kubectl get nodes -o wide`
 - SD ブート + NVMe データ (EPHEMERAL は NVMe)
 - talosctl は **hostname だと resolve できないことがある**、IP 直指定が無難
 
@@ -30,6 +34,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 ├── controlplane.yaml             # Talos cp machine config (生成済)
 ├── worker.yaml                   # Talos worker machine config (生成済)
 ├── talosconfig                   # talosctl 設定
+├── talos/version                 # Talos version の正 (Renovate 検出対象)
 ├── secrets.yaml                  # Talos secrets (絶対に再生成しない)
 ├── talos/patches/                # Talos machine config patches
 │   ├── cilium.yaml               # default CNI / kube-proxy 無効化

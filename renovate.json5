@@ -26,13 +26,13 @@
     fileMatch: ["clusters/.+\\.yaml$"],
   },
 
-  // Talos OS 本体の version を README の factory image 参照から検出 (siderolabs/talos の
-  // GitHub releases を datasource に)。適用は手動 talosctl upgrade のため dashboard-only。
+  // Talos OS 本体の version を talos/version (1 行) から検出 (siderolabs/talos の
+  // GitHub releases を datasource に)。適用は手動 talosctl upgrade、全ノード完了後に merge。
   customManagers: [
     {
       customType: "regex",
-      fileMatch: ["^README\\.md$"],
-      matchStrings: ["factory\\.talos\\.dev/[^:\\s]+:(?<currentValue>v\\d+\\.\\d+\\.\\d+)"],
+      fileMatch: ["^talos/version$"],
+      matchStrings: ["^(?<currentValue>v\\d+\\.\\d+\\.\\d+)\\s*$"],
       depNameTemplate: "siderolabs/talos",
       datasourceTemplate: "github-releases",
     },
