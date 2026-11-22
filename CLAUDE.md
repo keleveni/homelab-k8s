@@ -60,7 +60,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 ## Operational conventions (重要)
 
 ### Deploy
-- **Flux v2 (GitOps) 導入済** (2026-07-02 bootstrap 再導入)。`flux bootstrap github --owner=kodaikumatani --repository=homelab-k8s --branch=main --path=clusters/homelab --personal`
+- **Flux v2 (GitOps) 導入済** (2026-07-02 bootstrap 再導入)。`flux bootstrap github --owner=keleveni --repository=homelab-k8s --branch=main --path=clusters/homelab --personal`
 - main に merge → `clusters/homelab/kustomization.yaml` の resources が自動 reconcile。手動確認/急ぎは `flux reconcile source git flux-system && flux reconcile kustomization flux-system`
 - 作業は main から branch → PR → merge。adoption は SSA、既存 live からドリフトしてると初回 apply で 1 回 rolling restart する (git が source of truth になる)
 - **Flux 管理外 (手動維持)**: cilium (手動 helm、kube-system)、monitoring (helm out-of-band、chart `grafana/k8s-monitoring 3.8.8` 手動 pin。4.x は schema 変更で既存 values.yaml が通らない)

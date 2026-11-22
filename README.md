@@ -81,7 +81,7 @@ Cloudflare Tunnel が outbound 接続で両側をつなぐため、**ルータ�
 bootstrap (初回のみ):
 
 ```bash
-flux bootstrap github --owner=kodaikumatani --repository=homelab-k8s \
+flux bootstrap github --owner=keleveni --repository=homelab-k8s \
   --branch=main --path=clusters/homelab --personal
 ```
 
@@ -196,7 +196,7 @@ kubectl -n vaultwarden create secret generic vaultwarden-rsa-key \
 - kubectl / helm
 - Cloudflare account (domain managed + Zero Trust Tunnel)
 
-**重要**: Talos の SBC イメージ特性で EPHEMERAL の配置先に注意が必要。詳細は [Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33) 参照。
+**重要**: Talos の SBC イメージ特性で EPHEMERAL の配置先に注意が必要。詳細は [Issue #33](https://github.com/keleveni/homelab-k8s/issues/33) 参照。
 
 ## Talos image (Image Factory)
 
@@ -262,7 +262,7 @@ talosctl config node 192.168.1.100
 `talos/patches/` のパッチ:
 
 **全ノード共通 (必須)**
-- `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化、[Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33))
+- `volume-ephemeral-nvme.yaml` — EPHEMERAL を NVMe に配置 (etcd 安定化、[Issue #33](https://github.com/keleveni/homelab-k8s/issues/33))
 - `cilium.yaml` — デフォルト CNI / kube-proxy 無効化
 - `kernel-args.yaml` — `pcie_aspm=off` + `nvme_core.default_ps_max_latency_us=0` + `grubUseUKICmdline: false` (CP / worker 瞬死回避、Issue #22 / #37)
 - `talos-logging.yaml` — Talos syslog を同一 node の fluent-bit (hostPort 6514) へ転送、Grafana Cloud Loki で保全
@@ -358,16 +358,16 @@ talosctl upgrade -n 192.168.1.101 \
   --wait
 ```
 
-SD 焼き直しだけで etcd データ温存で復旧する手順と挙動は [Issue #33](https://github.com/kodaikumatani/homelab-k8s/issues/33) に記録。
+SD 焼き直しだけで etcd データ温存で復旧する手順と挙動は [Issue #33](https://github.com/keleveni/homelab-k8s/issues/33) に記録。
 
 ## Incidents / Troubleshooting
 
 過去のインシデントと学びは GitHub Issues に記録 (`[incident]` プレフィックス):
 
-- [#22](https://github.com/kodaikumatani/homelab-k8s/issues/22) PCIe ASPM L1 復帰失敗による CP 瞬死 → `pcie_aspm=off`
-- [#33](https://github.com/kodaikumatani/homelab-k8s/issues/33) Talos SBC イメージの EPHEMERAL 配置と SD/NVMe 分割の理由
-- [#37](https://github.com/kodaikumatani/homelab-k8s/issues/37) NVMe APST 復帰失敗で worker 瞬死 → `nvme_core.default_ps_max_latency_us=0`
-- [#39](https://github.com/kodaikumatani/homelab-k8s/issues/39) クラスタダウン & Grafana PVC 権限エラー
-- [#40](https://github.com/kodaikumatani/homelab-k8s/issues/40) kube-prometheus-stack upgrade が 17 日間失敗していた
-- [#41](https://github.com/kodaikumatani/homelab-k8s/issues/41) Prometheus subPath + overlay バグでデータ消失
-- [#42](https://github.com/kodaikumatani/homelab-k8s/issues/42) 100Mbps ハブ起因の帯域飽和でノード孤立
+- [#22](https://github.com/keleveni/homelab-k8s/issues/22) PCIe ASPM L1 復帰失敗による CP 瞬死 → `pcie_aspm=off`
+- [#33](https://github.com/keleveni/homelab-k8s/issues/33) Talos SBC イメージの EPHEMERAL 配置と SD/NVMe 分割の理由
+- [#37](https://github.com/keleveni/homelab-k8s/issues/37) NVMe APST 復帰失敗で worker 瞬死 → `nvme_core.default_ps_max_latency_us=0`
+- [#39](https://github.com/keleveni/homelab-k8s/issues/39) クラスタダウン & Grafana PVC 権限エラー
+- [#40](https://github.com/keleveni/homelab-k8s/issues/40) kube-prometheus-stack upgrade が 17 日間失敗していた
+- [#41](https://github.com/keleveni/homelab-k8s/issues/41) Prometheus subPath + overlay バグでデータ消失
+- [#42](https://github.com/keleveni/homelab-k8s/issues/42) 100Mbps ハブ起因の帯域飽和でノード孤立
