@@ -19,7 +19,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 
 - Cilium (kube-proxy replacement)、containerd 2.x
 - **version はドキュメントに書かない** (更新漏れで嘘になるため)。正は以下:
-  - Talos: `talos/version` (Renovate が更新 PR。全ノード upgrade 後に merge)
+  - Talos: `talos/version` = **rollout の目標 version** (実ノードの値ではない。node ごとに upgrade するので途中は混在する)。Renovate PR (patch 含む) を rollout チケットとし、全ノード upgrade 後に merge。各ノードの実際の version は `talosctl version` / `kubectl get nodes -o wide`。ノード再 install 時は他ノードの実 version に揃える
   - Cilium: `clusters/homelab/cilium/helmrelease.yaml`
   - K8s / kernel / containerd: Talos 同梱。実機の値は `kubectl get nodes -o wide`
 - SD ブート + NVMe データ (EPHEMERAL は NVMe)
@@ -34,7 +34,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 ├── controlplane.yaml             # Talos cp machine config (生成済)
 ├── worker.yaml                   # Talos worker machine config (生成済)
 ├── talosconfig                   # talosctl 設定
-├── talos/version                 # Talos version の正 (Renovate 検出対象)
+├── talos/version                 # Talos の rollout 目標 version (Renovate 検出対象)
 ├── secrets.yaml                  # Talos secrets (絶対に再生成しない)
 ├── talos/patches/                # Talos machine config patches
 │   ├── cilium.yaml               # default CNI / kube-proxy 無効化

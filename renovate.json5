@@ -26,8 +26,10 @@
     fileMatch: ["clusters/.+\\.yaml$"],
   },
 
-  // Talos OS 本体の version を talos/version (1 行) から検出 (siderolabs/talos の
-  // GitHub releases を datasource に)。適用は手動 talosctl upgrade、全ノード完了後に merge。
+  // Talos OS 本体の「目標 version」を talos/version (1 行) から検出 (siderolabs/talos の
+  // GitHub releases を datasource に)。実ノードの version ではない (node ごとに upgrade
+  // するので途中は必ず混在する)。Renovate PR = rollout チケットとして扱い、
+  // 手動 talosctl upgrade で全ノード完了後に merge する。
   customManagers: [
     {
       customType: "regex",
@@ -62,11 +64,18 @@
     },
     {
       // Talos OS version は minor/major で PR を作る (適用は手動 talosctl upgrade)。
-      // patch は全体の patch:{enabled:false} により対象外。
       description: "Talos OS version は minor/major で PR",
       matchDepNames: ["siderolabs/talos"],
       enabled: true,
       labels: ["manual-apply"],
+    },
+    {
+      // Talos は patch release も通知する (全体の patch:{enabled:false} を上書き)。
+      // #43 の network wedge を解消したのは v1.13.4 (patch) の macb kernel patch だった。
+      description: "Talos OS は patch release も PR",
+      matchDepNames: ["siderolabs/talos"],
+      matchUpdateTypes: ["patch"],
+      enabled: true,
     },
     {
       // Cilium (CNI) は手動 helm・Flux 管理外。PR は merge しても Flux が適用しないが、

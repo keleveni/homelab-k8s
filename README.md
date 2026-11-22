@@ -14,7 +14,7 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 
 | Layer | Component |
 |-------|-----------|
-| OS | Talos Linux (version: [`talos/version`](talos/version)) |
+| OS | Talos Linux (rollout 目標 version: [`talos/version`](talos/version)。各ノードの実 version は `kubectl get nodes -o wide`) |
 | Kernel / Kubernetes / containerd | Talos bundled (実機の値は `kubectl get nodes -o wide`) |
 | CNI | Cilium, kube-proxy replacement (version: [`clusters/homelab/cilium/helmrelease.yaml`](clusters/homelab/cilium/helmrelease.yaml)) |
 | Storage (system) | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
