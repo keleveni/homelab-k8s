@@ -41,7 +41,6 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
     ├── flux-system/              # Flux bootstrap 生成物 (gotk-components/gotk-sync)
     │                             #   + decryption patch (sops)。self-manage 化済
     ├── cilium/                   # Helm values (HelmRelease 用、Flux 管理外・手動 helm 維持)
-    ├── ingress-nginx/            # Flux HelmRelease (adopt 済)
     ├── local-path-storage/       # local-path SC (Flux 管理、immich/postgres の永続先)
     ├── monitoring/               # Grafana k8s-monitoring (helm-based、kustomize 対象外)
     │   ├── values.yaml

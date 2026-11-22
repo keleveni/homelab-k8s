@@ -28,7 +28,7 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 | Layer | Component |
 |-------|-----------|
 | External ingress | **Cloudflare Tunnel** (cloudflared, outbound QUIC、inbound ポート開放不要) |
-| In-cluster routing | ingress-nginx (Service: ClusterIP) |
+| In-cluster routing | なし (cloudflared → 各 app の Service に直接。ingress-nginx は上流 archive のため 2026-11 撤去) |
 | DNS | Cloudflare DNS (proxied) |
 | DDoS / WAF / TLS | Cloudflare edge (Universal SSL、Origin cert 不要) |
 
@@ -47,9 +47,8 @@ graph LR
   Client[Client<br/>LAN / Internet] --> CF[Cloudflare Edge<br/>DDoS + WAF + TLS]
   CF -->|QUIC tunnel| CFD[cloudflared Pod<br/>2 replicas]
   subgraph K8s[K8s Cluster]
-    CFD --> NG[ingress-nginx<br/>ClusterIP]
-    NG --> VW[Vaultwarden]
-    NG --> IM[Immich]
+    CFD --> VW[Vaultwarden]
+    CFD --> IM[Immich]
     VW --> PG[(in-cluster<br/>PostgreSQL)]
     IM --> PG
     IM --> LP[(local-path PV<br/>写真)]
@@ -98,7 +97,7 @@ helm install grafana-k8s-monitoring grafana/k8s-monitoring \
   -f clusters/homelab/monitoring/values.yaml
 ```
 
-その他 (ingress-nginx / cloudflared / immich / vaultwarden / postgres / fan-control / fluent-bit) は Flux 管理下 (`clusters/homelab/kustomization.yaml` 参照)。
+その他 (cloudflared / immich / vaultwarden / postgres / fan-control / fluent-bit) は Flux 管理下 (`clusters/homelab/kustomization.yaml` 参照)。
 
 ## Secrets
 
@@ -124,7 +123,8 @@ read -s TOKEN && \
 ```
 
 Public Hostname 登録 (Cloudflare Dashboard UI):
-- `vault.keleveni.com` → `http://ingress-nginx-controller.ingress-nginx.svc.cluster.local:80`
+- `vault.keleveni.com` → `http://vaultwarden.vaultwarden.svc.cluster.local:80`
+- `immich.keleveni.com` → `http://immich-server.immich.svc.cluster.local:2283`
 
 ### 2. Vaultwarden admin token
 

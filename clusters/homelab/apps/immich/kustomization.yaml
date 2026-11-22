@@ -7,4 +7,3 @@ resources:
   - machine-learning.yaml
   - library-pvc.yaml
   - server.yaml
-  - ingress.yaml

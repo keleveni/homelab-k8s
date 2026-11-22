@@ -2,7 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # Flux 再導入の段階的 rollout のため一旦最小化。
 # bootstrap 直後は空 reconcile (no-op) にして controller 健全性を確認し、
-# 以降 ingress-nginx → apps を 1 つずつ commit で戻す。
+# 以降 apps を 1 つずつ commit で戻す。
 #
 # 段階的に Flux 管理へ re-add 中。
 #
@@ -20,7 +20,6 @@ kind: Kustomization
 resources:
   - flux-system
   - local-path-storage
-  - ingress-nginx
   - apps/postgres
   - apps/fan-control
   - apps/fluent-bit
