@@ -4,7 +4,6 @@ resources:
   - namespace.yaml
   - deployment.yaml
   - service.yaml
-  - ingress.yaml
   # SOPS 暗号化 secret。Flux が in-cluster で復号して適用する
   # (flux-system Kustomization の decryption: sops)。
   - secrets/vaultwarden-admin.sops.yaml
