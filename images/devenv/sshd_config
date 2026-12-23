@@ -1,5 +1,17 @@
-# devenv 用 sshd 設定 (Ubuntu 既定の sshd_config から Include される)
+# devenv 用 sshd 設定 (`sshd -f` で単独使用。Ubuntu 既定の sshd_config は読まない)
+# sshd 自体を uid 1000 (dev) で動かすので、dev 以外ではログインできない。
 # 外向きは Cloudflare Access で保護、さらに鍵認証のみ。
+Port 2222
+ListenAddress 0.0.0.0
+PidFile /tmp/sshd.pid
+
+# host key は PVC 上に永続化 (Pod 再作成で known_hosts 警告が出ないように)
+HostKey /home/dev/.devenv/ssh/ssh_host_ed25519_key
+HostKey /home/dev/.devenv/ssh/ssh_host_rsa_key
+
+# 非 root では PAM が使えない
+UsePAM no
+PubkeyAuthentication yes
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no
@@ -8,13 +20,18 @@ AllowUsers dev
 # 公開鍵は ConfigMap (devenv-authorized-keys) を /etc/ssh/authorized_keys に mount。
 # ~/.ssh/authorized_keys も併用可。
 AuthorizedKeysFile /etc/ssh/authorized_keys/%u .ssh/authorized_keys
-
-# host key は PVC 上に永続化 (Pod 再作成で known_hosts 警告が出ないように)
-HostKey /home/dev/.devenv/ssh/ssh_host_ed25519_key
-HostKey /home/dev/.devenv/ssh/ssh_host_rsa_key
+# PVC の root (local-path が root 所有 0777 で作る) と ConfigMap volume は所有者/権限を
+# dev 側で直せず StrictModes の検査に落ちる。sshd 自体が dev で動く単一ユーザ環境なので無効化。
+StrictModes no
 
 # Antigravity / VS Code の remote server は port forwarding を使う
 AllowTcpForwarding yes
+GatewayPorts no
+X11Forwarding no
+PrintMotd no
+AcceptEnv LANG LC_*
+Subsystem sftp /usr/lib/openssh/sftp-server
+
 # Cloudflare 経由の idle 切断対策
 ClientAliveInterval 30
 ClientAliveCountMax 6

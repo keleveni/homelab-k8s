@@ -21,7 +21,17 @@ spec:
       # postgres / immich が w2 に同居しているので、ビルドや AI エージェントの負荷は w1 に逃がす
       nodeSelector:
         kubernetes.io/hostname: pi5-w1
-      # sshd は root で起動し dev ユーザに降格する (sudo 可)。PSA baseline の範囲内。
+      serviceAccountName: devenv
+      # sshd も含め全て uid 1000 (dev) で動かす。root / sudo 無し (PSA restricted)。
+      # fsGroup で PVC を dev から書き込めるようにする。
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: devenv
           # images/devenv を GHA (.github/workflows/devenv-image.yaml) で build したもの。
@@ -30,7 +40,12 @@ spec:
           imagePullPolicy: Always
           ports:
             - name: ssh
-              containerPort: 22
+              containerPort: 2222
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
           readinessProbe:
             tcpSocket:
               port: ssh
