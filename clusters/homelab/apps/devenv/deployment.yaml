@@ -1,0 +1,65 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devenv
+  namespace: devenv
+  labels:
+    app: devenv
+spec:
+  replicas: 1
+  # RWO PVC を掴むので旧 Pod を先に止める
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: devenv
+  template:
+    metadata:
+      labels:
+        app: devenv
+    spec:
+      # postgres / immich が w2 に同居しているので、ビルドや AI エージェントの負荷は w1 に逃がす
+      nodeSelector:
+        kubernetes.io/hostname: pi5-w1
+      # sshd は root で起動し dev ユーザに降格する (sudo 可)。PSA baseline の範囲内。
+      containers:
+        - name: devenv
+          # images/devenv を GHA (.github/workflows/devenv-image.yaml) で build したもの。
+          # 開発環境なので :latest 追従。新 image は rollout restart で反映。
+          image: ghcr.io/keleveni/devenv:latest
+          imagePullPolicy: Always
+          ports:
+            - name: ssh
+              containerPort: 22
+          readinessProbe:
+            tcpSocket:
+              port: ssh
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: ssh
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            # Antigravity の language server + build + エージェントで膨らむ。
+            # ノード全体を巻き込まないよう上限を置く (OOM 時は devenv だけが落ちる)。
+            limits:
+              memory: 4Gi
+          volumeMounts:
+            - name: home
+              mountPath: /home/dev
+            - name: authorized-keys
+              mountPath: /etc/ssh/authorized_keys
+              readOnly: true
+      volumes:
+        - name: home
+          persistentVolumeClaim:
+            claimName: devenv-home
+        - name: authorized-keys
+          configMap:
+            name: devenv-authorized-keys
+            defaultMode: 0644

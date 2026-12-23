@@ -1,0 +1,20 @@
+# devenv 用 sshd 設定 (Ubuntu 既定の sshd_config から Include される)
+# 外向きは Cloudflare Access で保護、さらに鍵認証のみ。
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+AllowUsers dev
+
+# 公開鍵は ConfigMap (devenv-authorized-keys) を /etc/ssh/authorized_keys に mount。
+# ~/.ssh/authorized_keys も併用可。
+AuthorizedKeysFile /etc/ssh/authorized_keys/%u .ssh/authorized_keys
+
+# host key は PVC 上に永続化 (Pod 再作成で known_hosts 警告が出ないように)
+HostKey /home/dev/.devenv/ssh/ssh_host_ed25519_key
+HostKey /home/dev/.devenv/ssh/ssh_host_rsa_key
+
+# Antigravity / VS Code の remote server は port forwarding を使う
+AllowTcpForwarding yes
+# Cloudflare 経由の idle 切断対策
+ClientAliveInterval 30
+ClientAliveCountMax 6
