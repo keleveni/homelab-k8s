@@ -35,6 +35,6 @@ resources:
   # lgtv-devmode: LG TV の Developer Mode session を週次延長する CronJob。
   # 失効すると Disney+ ボタン用 YouTube ランチャー (dev install) が TV から消える。
   - apps/lgtv-devmode
-  # devenv: Antigravity から Remote-SSH で繋ぐ開発環境 (Cloudflare Tunnel + Access 経由)。
-  # image は images/devenv を GHA で build (ghcr.io/keleveni/devenv)。
-  - apps/devenv
+  # orbit: Antigravity から Remote-SSH で繋ぐ開発環境 (Cloudflare Tunnel + Access 経由)。
+  # image は images/orbit を GHA で build (ghcr.io/keleveni/orbit)。
+  - apps/orbit

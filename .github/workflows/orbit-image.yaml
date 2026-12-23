@@ -1,19 +1,19 @@
-name: devenv-image
+name: orbit-image
 
-# images/devenv/ の変更で arm64 image を build して ghcr に push。
+# images/orbit/ の変更で arm64 image を build して ghcr に push。
 # PR では pr-<番号> / sha-* tag のみ (merge 前に build 可否を確認できる)、main では latest も付ける。
-# cluster 側 (clusters/homelab/apps/devenv) は :latest + imagePullPolicy: Always なので
-# `kubectl -n devenv rollout restart deploy/devenv` で新 image に切り替わる。
+# cluster 側 (clusters/homelab/apps/orbit) は :latest + imagePullPolicy: Always なので
+# `kubectl -n orbit rollout restart deploy/orbit` で新 image に切り替わる。
 on:
   push:
     branches: [main]
     paths:
-      - images/devenv/**
-      - .github/workflows/devenv-image.yaml
+      - images/orbit/**
+      - .github/workflows/orbit-image.yaml
   pull_request:
     paths:
-      - images/devenv/**
-      - .github/workflows/devenv-image.yaml
+      - images/orbit/**
+      - .github/workflows/orbit-image.yaml
   workflow_dispatch:
 
 permissions:
@@ -38,7 +38,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/devenv
+          images: ghcr.io/${{ github.repository_owner }}/orbit
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=ref,event=pr
@@ -46,7 +46,7 @@ jobs:
 
       - uses: docker/build-push-action@v6
         with:
-          context: images/devenv
+          context: images/orbit
           platforms: linux/arm64
           # fork からの PR は GITHUB_TOKEN に packages:write が無いので build のみ
           push: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}

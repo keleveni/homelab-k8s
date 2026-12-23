@@ -40,7 +40,7 @@
     },
     {
       // Dockerfile の `# renovate: datasource=... depName=...` 注釈付き ARG を検出
-      // (images/devenv の kubectl / helm / ghq 等)。
+      // (images/orbit の kubectl / helm / ghq 等)。
       customType: "regex",
       fileMatch: ["(^|/)Dockerfile$"],
       matchStrings: [

@@ -1,9 +1,9 @@
 #!/bin/bash
-# devenv entrypoint (dev = uid 1000 で起動し、sshd を foreground 実行)
+# orbit entrypoint (dev = uid 1000 で起動し、sshd を foreground 実行)
 set -euo pipefail
 
 HOME_DIR=/home/dev
-KEY_DIR=$HOME_DIR/.devenv/ssh
+KEY_DIR=$HOME_DIR/.orbit/ssh
 
 # 空の PVC が mount された初回: skel を展開 (PVC の group は fsGroup=1000 で書き込み可)
 if [ ! -f "$HOME_DIR/.bashrc" ]; then
@@ -20,4 +20,4 @@ for t in ed25519 rsa; do
   fi
 done
 
-exec /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config_devenv
+exec /usr/sbin/sshd -D -e -f /etc/ssh/sshd_config_orbit

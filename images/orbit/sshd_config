@@ -1,4 +1,4 @@
-# devenv 用 sshd 設定 (`sshd -f` で単独使用。Ubuntu 既定の sshd_config は読まない)
+# orbit 用 sshd 設定 (`sshd -f` で単独使用。Ubuntu 既定の sshd_config は読まない)
 # sshd 自体を uid 1000 (dev) で動かすので、dev 以外ではログインできない。
 # 外向きは Cloudflare Access で保護、さらに鍵認証のみ。
 Port 2222
@@ -6,8 +6,8 @@ ListenAddress 0.0.0.0
 PidFile /tmp/sshd.pid
 
 # host key は PVC 上に永続化 (Pod 再作成で known_hosts 警告が出ないように)
-HostKey /home/dev/.devenv/ssh/ssh_host_ed25519_key
-HostKey /home/dev/.devenv/ssh/ssh_host_rsa_key
+HostKey /home/dev/.orbit/ssh/ssh_host_ed25519_key
+HostKey /home/dev/.orbit/ssh/ssh_host_rsa_key
 
 # 非 root では PAM が使えない
 UsePAM no
@@ -17,7 +17,7 @@ KbdInteractiveAuthentication no
 PermitRootLogin no
 AllowUsers dev
 
-# 公開鍵は ConfigMap (devenv-authorized-keys) を /etc/ssh/authorized_keys に mount。
+# 公開鍵は ConfigMap (orbit-authorized-keys) を /etc/ssh/authorized_keys に mount。
 # ~/.ssh/authorized_keys も併用可。
 AuthorizedKeysFile /etc/ssh/authorized_keys/%u .ssh/authorized_keys
 # PVC の root (local-path が root 所有 0777 で作る) と ConfigMap volume は所有者/権限を
@@ -33,7 +33,7 @@ AcceptEnv LANG LC_*
 Subsystem sftp /usr/lib/openssh/sftp-server
 
 # SSH セッション全体の PATH。Ubuntu の ~/.bashrc は非対話シェルだと先頭で return するので
-# `mise activate` に届かない (Antigravity の remote server / エージェント / `ssh devenv 'node -v'`)。
+# `mise activate` に届かない (Antigravity の remote server / エージェント / `ssh orbit 'node -v'`)。
 # rc ファイルに頼らず sshd 側で mise の shims と ~/.local/bin を PATH に入れる。
 # (Dockerfile の ENV は sshd が子セッションの環境を作り直すため SSH には効かない)
 #

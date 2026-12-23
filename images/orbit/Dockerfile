@@ -1,4 +1,4 @@
-# devenv: Antigravity (Remote-SSH) から接続する汎用開発環境。
+# orbit: Antigravity (Remote-SSH) から接続する汎用開発環境。
 # - glibc 系 (Ubuntu) にするのは Antigravity / VS Code の remote server が musl 非対応のため
 # - sshd は uid 1000 (dev) のまま port 2222 で動かす (root / sudo 無し、PSA restricted 相当)。
 #   実行時に apt install はできないので、足りない system package はここに追加して PR
@@ -65,12 +65,12 @@ RUN userdel -r ubuntu 2>/dev/null || true \
  && echo 'eval "$(mise activate zsh)"' > /etc/skel/.zshrc \
  && rm -f /etc/ssh/ssh_host_*
 
-COPY sshd_config /etc/ssh/sshd_config_devenv
-COPY --chmod=0755 entrypoint.sh /usr/local/bin/devenv-entrypoint
+COPY sshd_config /etc/ssh/sshd_config_orbit
+COPY --chmod=0755 entrypoint.sh /usr/local/bin/orbit-entrypoint
 
 ENV LANG=en_US.UTF-8 TZ=Asia/Tokyo
 
 USER dev
 WORKDIR /home/dev
 EXPOSE 2222
-ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/devenv-entrypoint"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/orbit-entrypoint"]
