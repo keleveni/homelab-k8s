@@ -1,10 +1,10 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: devenv
-  namespace: devenv
+  name: orbit
+  namespace: orbit
   labels:
-    app: devenv
+    app: orbit
 spec:
   replicas: 1
   # RWO PVC を掴むので旧 Pod を先に止める
@@ -12,16 +12,16 @@ spec:
     type: Recreate
   selector:
     matchLabels:
-      app: devenv
+      app: orbit
   template:
     metadata:
       labels:
-        app: devenv
+        app: orbit
     spec:
       # postgres / immich が w2 に同居しているので、ビルドや AI エージェントの負荷は w1 に逃がす
       nodeSelector:
         kubernetes.io/hostname: pi5-w1
-      serviceAccountName: devenv
+      serviceAccountName: orbit
       # sshd も含め全て uid 1000 (dev) で動かす。root / sudo 無し (PSA restricted)。
       # fsGroup で PVC を dev から書き込めるようにする。
       securityContext:
@@ -33,10 +33,10 @@ spec:
         seccompProfile:
           type: RuntimeDefault
       containers:
-        - name: devenv
-          # images/devenv を GHA (.github/workflows/devenv-image.yaml) で build したもの。
+        - name: orbit
+          # images/orbit を GHA (.github/workflows/orbit-image.yaml) で build したもの。
           # 開発環境なので :latest 追従。新 image は rollout restart で反映。
-          image: ghcr.io/keleveni/devenv:latest
+          image: ghcr.io/keleveni/orbit:latest
           imagePullPolicy: Always
           ports:
             - name: ssh
@@ -61,7 +61,7 @@ spec:
               cpu: 250m
               memory: 512Mi
             # Antigravity の language server + build + エージェントで膨らむ。
-            # ノード全体を巻き込まないよう上限を置く (OOM 時は devenv だけが落ちる)。
+            # ノード全体を巻き込まないよう上限を置く (OOM 時は orbit だけが落ちる)。
             limits:
               memory: 4Gi
           volumeMounts:
@@ -73,8 +73,8 @@ spec:
       volumes:
         - name: home
           persistentVolumeClaim:
-            claimName: devenv-home
+            claimName: orbit-home
         - name: authorized-keys
           configMap:
-            name: devenv-authorized-keys
+            name: orbit-authorized-keys
             defaultMode: 0644

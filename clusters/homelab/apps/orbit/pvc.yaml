@@ -3,8 +3,8 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: devenv-home
-  namespace: devenv
+  name: orbit-home
+  namespace: orbit
 spec:
   accessModes:
     - ReadWriteOnce

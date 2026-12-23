@@ -52,9 +52,9 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
     │   └── secrets/grafana-cloud-credentials.sops.yaml
     └── apps/                     # 各 app kustomize。secret は SOPS→Flux 復号 (下記)
         ├── cloudflared/          # Cloudflare Tunnel (Flux 管理。ingress は token 方式で Cloudflare 側管理)
-        ├── devenv/               # Antigravity から Remote-SSH する開発環境 (Flux 管理、w1 固定、$HOME=local-path PVC、
+        ├── orbit/                # Antigravity から Remote-SSH する開発環境 (Flux 管理、w1 固定、$HOME=local-path PVC、
         │                         #   非 root sshd :2222・sudo 無し・PSA restricted、SA は read-only の view)
-        │                         #   image は images/devenv/ を GHA で build → ghcr.io/keleveni/devenv
+        │                         #   image は images/orbit/ を GHA で build → ghcr.io/keleveni/orbit
         ├── fan-control/          # (Flux 管理)
         ├── fluent-bit/           # Talos syslog → Grafana Cloud Loki (Flux 管理、稼働中)
         ├── immich/               # (Flux 管理。DB=in-cluster postgres、写真=local-path PVC。immich-db secret は手動維持)

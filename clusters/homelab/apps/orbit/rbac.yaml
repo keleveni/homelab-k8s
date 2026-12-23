@@ -3,18 +3,18 @@
 apiVersion: v1
 kind: ServiceAccount
 metadata:
-  name: devenv
-  namespace: devenv
+  name: orbit
+  namespace: orbit
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
 metadata:
-  name: devenv-view
+  name: orbit-view
 roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: view
 subjects:
   - kind: ServiceAccount
-    name: devenv
-    namespace: devenv
+    name: orbit
+    namespace: orbit
