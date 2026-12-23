@@ -57,7 +57,7 @@ Cloudflare Tunnel が outbound 接続で両側をつなぐため、**ルータ�
 |------|------|
 | system (etcd/containerd) | EPHEMERAL on NVMe (Talos VolumeConfig) |
 | 永続ボリューム | **local-path** SC (`WaitForFirstConsumer`、NVMe `/opt` 上、node 固定) |
-| DB | **in-cluster PostgreSQL** StatefulSet (`apps/postgres`、pgvector image)。vaultwarden DB |
+| DB | **in-cluster PostgreSQL** StatefulSet (`apps/postgres`、公式 postgres image)。vaultwarden DB |
 | DB バックアップ | 日次 `pg_dump` → **Cloudflare R2** (restic CronJob)。vaultwarden DB |
 
 > 2026-07-22 に外部 NAS (NFS + 外部 postgres) を廃止し、すべて in-cluster + RPi5 の NVMe で自己完結化した。postgres は `nodeSelector: pi5-w2` 固定。
