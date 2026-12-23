@@ -7,7 +7,7 @@
 Raspberry Pi 5 × 3 台で構築した Talos Linux K8s homelab cluster の repository。
 manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 導入済** (2026-07-02 再導入、bootstrap 方式)。main に push すると `clusters/homelab` 配下が自動 reconcile される。例外: **cilium は手動 helm** (kube-system、Flux 管理外)、**monitoring は helm out-of-band** (kustomize 対象外)。
 
-**永続化はすべて in-cluster** (2026-07-22 に NAS を廃止し RPi5 自己完結化)。DB は in-cluster PostgreSQL StatefulSet (`apps/postgres`)、immich 写真/DB は local-path。外部 NAS の NFS / 外部 postgres 依存は撤去済 (経緯は memory `incident_...` / `project_nas_gitops.md`)。
+**永続化はすべて in-cluster** (2026-07-22 に NAS を廃止し RPi5 自己完結化)。DB は in-cluster PostgreSQL StatefulSet (`apps/postgres`、local-path)。外部 NAS の NFS / 外部 postgres 依存は撤去済 (経緯は memory `incident_...` / `project_nas_gitops.md`)。
 
 ## Cluster topology
 
@@ -46,7 +46,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
     ├── flux-system/              # Flux bootstrap 生成物 (gotk-components/gotk-sync)
     │                             #   + decryption patch (sops)。self-manage 化済
     ├── cilium/                   # Helm values (HelmRelease 用、Flux 管理外・手動 helm 維持)
-    ├── local-path-storage/       # local-path SC (Flux 管理、immich/postgres の永続先)
+    ├── local-path-storage/       # local-path SC (Flux 管理、postgres 等の永続先)
     ├── monitoring/               # Grafana k8s-monitoring (helm-based、kustomize 対象外)
     │   ├── values.yaml
     │   └── secrets/grafana-cloud-credentials.sops.yaml
@@ -57,9 +57,8 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
         │                         #   image は images/orbit/ を GHA で build → ghcr.io/keleveni/orbit
         ├── fan-control/          # (Flux 管理)
         ├── fluent-bit/           # Talos syslog → Grafana Cloud Loki (Flux 管理、稼働中)
-        ├── immich/               # (Flux 管理。DB=in-cluster postgres、写真=local-path PVC。immich-db secret は手動維持)
         ├── lgtv-devmode/         # LG TV Developer Mode session 週次延長 CronJob (Flux 管理、token は SOPS)
-        ├── postgres/             # in-cluster PostgreSQL (immich/vaultwarden DB) + R2 backup CronJob (Flux 管理)
+        ├── postgres/             # in-cluster PostgreSQL (vaultwarden DB) + R2 backup CronJob (Flux 管理)
         ├── nic-watchdog/         # macb wedge 検知 DS (Flux 管理、3 ノード。#43 決着後 observe に降格=検知/ログのみ、toggle せず)
         └── vaultwarden/          # (Flux 管理、DB=in-cluster postgres)
 ```
@@ -77,7 +76,7 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
 ### Secrets
 - **SOPS + age** で暗号化、private key は `~/Library/Application Support/sops/age/`。recipient (公開鍵) は `.sops.yaml` 参照
 - **Flux が in-cluster 復号する** (flux-system Kustomization の `decryption: sops`、鍵は `flux-system` ns の Secret `sops-age` = `age.agekey`)。app の kustomization に `secrets/*.sops.yaml` を resources 登録すれば Flux が復号適用 → **手動 `sops -d | kubectl apply` は不要**
-- **例外 (手動維持)**: `immich-db` (immich の DB 接続 secret、repo/live ズレの恐れがあり手動維持。現在は in-cluster postgres `postgres.postgres.svc.cluster.local` を指す) と fluent-bit の loki 認証 secret (repo 外) と monitoring の grafana-cloud-credentials (helm out-of-band) は Flux 管理外、従来どおり `sops -d | kubectl apply -f -`
+- **例外 (手動維持)**: fluent-bit の loki 認証 secret (repo 外) と monitoring の grafana-cloud-credentials (helm out-of-band) は Flux 管理外、従来どおり `sops -d | kubectl apply -f -`
 - **in-cluster postgres の secret** (`apps/postgres/secrets/`): `postgres-superuser` (superuser pw) と `restic-r2` (R2 backup 認証) は Flux 管理。編集は `sops <file>.sops.yaml` で直接 (復号→編集→自動再暗号化)。プレースホルダ残存の確認は **必ず `sops -d` して中身を見る** (暗号化ファイルを grep しても無意味)
 - 既存 SOPS secret: `clusters/homelab/monitoring/secrets/`、各 apps 配下 `secrets/`
 
@@ -99,11 +98,11 @@ manifests / Talos patches / 調査メモが入っている。**Flux v2 (GitOps) 
   - `worker.yaml` / `controlplane.yaml` の `install.image` は 2026-08-10 にこの factory image へ修正済 (再インストール経路の保険)
   - ただし **`talosctl upgrade` は machineconfig の `install.image` を見ない**。CLI のデフォルトはクライアント版数由来の plain upstream なので、**upgrade 時は毎回 `--image` で factory image を明示すること**
 
-### local-path PV (稼働中: immich 写真 / in-cluster postgres の永続先)
+### local-path PV (稼働中: in-cluster postgres の永続先)
 - SC `local-path` は Flux 管理 (`clusters/homelab/local-path-storage/`)、`WaitForFirstConsumer`。PV は最初に使う pod のノードに固定 (nodeAffinity immutable)
-- subPath 使わないアプリは `/opt/local-path-provisioner` で OK (immich/postgres とも subPath 不使用。/opt は Talos で writable overlay = 実機で hostPath passthrough 確認済)
+- subPath 使わないアプリは `/opt/local-path-provisioner` で OK (postgres は subPath 不使用。/opt は Talos で writable overlay = 実機で hostPath passthrough 確認済)
 - Prometheus 等 subPath を使うアプリは `/var/mnt/local-path-provisioner` + `var-mnt-writable` Talos patch が必要
-- immich (server + library PVC) と postgres は `nodeSelector: pi5-w2` で w2 固定・同居 (cross-node 依存削減)
+- postgres は `nodeSelector: pi5-w2` で w2 固定
 
 ## Critical gotchas (やらかし防止)
 
