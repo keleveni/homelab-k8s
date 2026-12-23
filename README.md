@@ -18,7 +18,7 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 | Kernel / Kubernetes / containerd | Talos bundled (実機の値は `kubectl get nodes -o wide`) |
 | CNI | Cilium, kube-proxy replacement (version: [`clusters/homelab/cilium/helmrelease.yaml`](clusters/homelab/cilium/helmrelease.yaml)) |
 | Storage (system) | EPHEMERAL on NVMe (VolumeConfig), boot on SD card |
-| Storage (persistent) | local-path SC (NVMe) + in-cluster PostgreSQL (immich/vaultwarden DB) |
+| Storage (persistent) | local-path SC (NVMe) + in-cluster PostgreSQL (vaultwarden DB) |
 | Deployment | **Flux v2 (GitOps)**。main へ push すると `clusters/homelab` が自動 reconcile |
 
 ## Network & Access
@@ -34,7 +34,6 @@ Talos Linux K8s cluster on Raspberry Pi 5 × 3.
 
 | Service | URL | Namespace |
 |---------|-----|-----------|
-| Immich | `https://immich.keleveni.com` | immich |
 | Vaultwarden | `https://vault.keleveni.com` | vaultwarden |
 | Grafana | Grafana Cloud (外部、self-host なし) | — |
 
@@ -46,10 +45,7 @@ graph LR
   CF -->|QUIC tunnel| CFD[cloudflared Pod<br/>2 replicas]
   subgraph K8s[K8s Cluster]
     CFD --> VW[Vaultwarden]
-    CFD --> IM[Immich]
     VW --> PG[(in-cluster<br/>PostgreSQL)]
-    IM --> PG
-    IM --> LP[(local-path PV<br/>写真)]
   end
 ```
 
@@ -61,11 +57,10 @@ Cloudflare Tunnel が outbound 接続で両側をつなぐため、**ルータ�
 |------|------|
 | system (etcd/containerd) | EPHEMERAL on NVMe (Talos VolumeConfig) |
 | 永続ボリューム | **local-path** SC (`WaitForFirstConsumer`、NVMe `/opt` 上、node 固定) |
-| DB | **in-cluster PostgreSQL** StatefulSet (`apps/postgres`、pgvector)。immich / vaultwarden の 2 DB を同居 |
-| DB バックアップ | 日次 `pg_dump` → **Cloudflare R2** (restic CronJob)。immich/vaultwarden 両 DB |
-| immich 写真 | local-path PVC (`immich-library`、pi5-w2 固定) |
+| DB | **in-cluster PostgreSQL** StatefulSet (`apps/postgres`、pgvector image)。vaultwarden DB |
+| DB バックアップ | 日次 `pg_dump` → **Cloudflare R2** (restic CronJob)。vaultwarden DB |
 
-> 2026-07-22 に外部 NAS (NFS + 外部 postgres) を廃止し、すべて in-cluster + RPi5 の NVMe で自己完結化した。immich (server + 写真 PVC) と postgres は `nodeSelector: pi5-w2` で同居し cross-node 依存を削減。
+> 2026-07-22 に外部 NAS (NFS + 外部 postgres) を廃止し、すべて in-cluster + RPi5 の NVMe で自己完結化した。postgres は `nodeSelector: pi5-w2` 固定。
 
 ## Deployment
 
@@ -97,7 +92,7 @@ helm install grafana-k8s-monitoring grafana/k8s-monitoring \
   -f clusters/homelab/monitoring/values.yaml
 ```
 
-その他 (cloudflared / immich / vaultwarden / postgres / fan-control / fluent-bit) は Flux 管理下 (`clusters/homelab/kustomization.yaml` 参照)。
+その他 (cloudflared / vaultwarden / postgres / fan-control / fluent-bit) は Flux 管理下 (`clusters/homelab/kustomization.yaml` 参照)。
 
 ## Secrets
 
@@ -106,8 +101,6 @@ helm install grafana-k8s-monitoring grafana/k8s-monitoring \
 **in-cluster PostgreSQL の secret** (`apps/postgres/secrets/`、Flux 管理):
 - `postgres-superuser` — superuser パスワード
 - `restic-r2` — R2 backup 認証 (`RESTIC_REPOSITORY` は `<bucket>/postgres` prefix で NAS 旧 repo と分離、`RESTIC_PASSWORD`、`AWS_ACCESS_KEY_ID/SECRET`)
-
-**immich-db** (`apps/immich/secrets/`、手動維持): immich の DB 接続。現在 in-cluster postgres (`postgres.postgres.svc.cluster.local`) を指す。
 
 以下は Flux 管理外で手動維持するもの / 初期 bootstrap の作成例。
 
@@ -124,7 +117,6 @@ read -s TOKEN && \
 
 Public Hostname 登録 (Cloudflare Dashboard UI):
 - `vault.keleveni.com` → `http://vaultwarden.vaultwarden.svc.cluster.local:80`
-- `immich.keleveni.com` → `http://immich-server.immich.svc.cluster.local:2283`
 
 ### 2. Vaultwarden admin token
 

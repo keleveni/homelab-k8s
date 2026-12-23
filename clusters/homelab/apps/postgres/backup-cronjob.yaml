@@ -4,8 +4,7 @@ metadata:
   name: postgres-backup
   namespace: postgres
 spec:
-  # 日次 03:00。NAS の restic-backup.nix (vaultwarden のみ) を in-cluster 化し、
-  # immich DB も初めてバックアップ対象にする (現状の穴を塞ぐ)。
+  # 日次 03:00。NAS の restic-backup.nix (vaultwarden) を in-cluster 化したもの。
   schedule: "0 3 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
@@ -27,7 +26,6 @@ spec:
               args:
                 - |
                   set -eu
-                  pg_dump -Fc -d immich       -f /dump/immich.dump
                   pg_dump -Fc -d vaultwarden  -f /dump/vaultwarden.dump
                   pg_dumpall --roles-only > /dump/roles.sql
               env:

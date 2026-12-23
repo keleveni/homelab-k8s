@@ -8,9 +8,8 @@ kind: Kustomization
 #
 # 除外中 (意図的):
 #   - cilium                 : CNI。手動 helm (kube-system) 維持。将来 targetNamespace 修正して取込検討
-#   - apps/immich secrets/   : immich-db は repo/live ズレの恐れ (NAS 移行時 ALTER USER) → 手動維持
 #
-# local-path-storage: NAS 廃止 (RPi5 自己完結) のため有効化。immich 写真/DB の
+# local-path-storage: NAS 廃止 (RPi5 自己完結) のため有効化。postgres 等の
 #   永続先。nodePath は /opt (subPath 未使用なので Talos で writable overlay で足りる)。
 #
 # monitoring/ は helm-based (kustomize 経由ではない) のため引き続き対象外。
@@ -25,9 +24,6 @@ resources:
   - apps/fluent-bit
   - apps/cloudflared
   - apps/vaultwarden
-  # immich: manifest のみ管理。immich-db secret は repo/live ズレの恐れ
-  # (NAS 移行時 ALTER USER) があるため kustomization に載せず手動維持。
-  - apps/immich
   # nic-watchdog: w2 ASPM 実験 (#75/#76) の終了に伴い defer を解除。
   # 実験用の observe DS / exclude patch は live から削除済、本体 toggle DS が
   # 3 ノードで稼働中。live は main の内容と一致しているので adopt はドリフト無し。

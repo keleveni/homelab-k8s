@@ -18,7 +18,7 @@ spec:
       labels:
         app: orbit
     spec:
-      # postgres / immich が w2 に同居しているので、ビルドや AI エージェントの負荷は w1 に逃がす
+      # postgres が w2 に載っているので、ビルドや AI エージェントの負荷は w1 に逃がす
       nodeSelector:
         kubernetes.io/hostname: pi5-w1
       serviceAccountName: orbit
