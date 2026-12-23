@@ -23,7 +23,7 @@ permissions:
 jobs:
   build:
     # RPi5 向けなので arm64 native runner で build (QEMU より大幅に速い)
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     steps:
       - uses: actions/checkout@v7.0.1
 
