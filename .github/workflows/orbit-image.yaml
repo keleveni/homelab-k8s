@@ -25,7 +25,7 @@ jobs:
     # RPi5 向けなので arm64 native runner で build (QEMU より大幅に速い)
     runs-on: ubuntu-24.04-arm
     steps:
-      - uses: actions/checkout@v4.4.0
+      - uses: actions/checkout@v7.0.1
 
       - uses: docker/setup-buildx-action@v3.12.0
 
