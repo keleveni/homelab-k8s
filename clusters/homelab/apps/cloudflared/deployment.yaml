@@ -37,7 +37,7 @@ spec:
             - pod-template-hash
       containers:
         - name: cloudflared
-          image: cloudflare/cloudflared:2026.11.0
+          image: cloudflare/cloudflared:2026.12.2
           imagePullPolicy: IfNotPresent
           args:
             - tunnel
