@@ -28,7 +28,7 @@ spec:
       containers:
         - name: nic-watchdog
           # ethtool / ip / ss / ping を含む。tag は apply 前に arm64 で pull 可能か確認すること
-          image: nicolaka/netshoot:v0.16
+          image: nicolaka/netshoot:v0.17
           command: ["/bin/sh", "/scripts/watchdog.sh"]
           env:
             # #43 silent wedge は v1.13.4 の macb kernel patch で根治済 (2026-08-10 決着)。
