@@ -1,0 +1,9 @@
+# dev ユーザの SSH 公開鍵 (公開鍵なので平文で OK)。1 行 1 鍵。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: devenv-authorized-keys
+  namespace: devenv
+data:
+  dev: |
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBw8x6pWVpKaV+ww+GQbCKlOD+v8n1GoHRZge48fkodP devenv

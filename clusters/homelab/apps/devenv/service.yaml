@@ -1,0 +1,17 @@
+# cloudflared (Cloudflare 側 tunnel 設定) から ssh://devenv.devenv.svc.cluster.local:22 で参照
+# (Service :22 → container :2222。sshd は非 root なので 1024 未満を bind できない)
+apiVersion: v1
+kind: Service
+metadata:
+  name: devenv
+  namespace: devenv
+  labels:
+    app: devenv
+spec:
+  type: ClusterIP
+  selector:
+    app: devenv
+  ports:
+    - name: ssh
+      port: 22
+      targetPort: ssh

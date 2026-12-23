@@ -1,0 +1,14 @@
+# $HOME (/home/dev) の永続先。mise のランタイム・リポジトリ・Antigravity の remote server
+# がすべてここに入る。local-path なので最初に schedule されたノード (w1) に固定される。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: devenv-home
+  namespace: devenv
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 100Gi
