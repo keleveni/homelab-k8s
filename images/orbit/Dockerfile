@@ -5,7 +5,7 @@
 #   (PR / main merge で GHA が再 build)
 # - 言語ランタイム (Go / Node / Python 等) は image に焼かず、mise で $HOME (PVC) に入れる
 #   → image を作り直さなくても version 追加でき、Pod 再作成でも消えない
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 ARG DEBIAN_FRONTEND=noninteractive
 ARG TARGETARCH
