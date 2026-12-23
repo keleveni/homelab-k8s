@@ -32,6 +32,15 @@ PrintMotd no
 AcceptEnv LANG LC_*
 Subsystem sftp /usr/lib/openssh/sftp-server
 
+# SSH セッション全体の PATH。Ubuntu の ~/.bashrc は非対話シェルだと先頭で return するので
+# `mise activate` に届かない (Antigravity の remote server / エージェント / `ssh devenv 'node -v'`)。
+# rc ファイルに頼らず sshd 側で mise の shims と ~/.local/bin を PATH に入れる。
+# (Dockerfile の ENV は sshd が子セッションの環境を作り直すため SSH には効かない)
+#
+# 同じ理由で Pod の KUBERNETES_SERVICE_* も SSH セッションに引き継がれず、kubectl が
+# in-cluster config (ServiceAccount = view) を使えない。固定値で明示する。
+SetEnv PATH=/home/dev/.local/share/mise/shims:/home/dev/.local/bin:/home/dev/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin KUBERNETES_SERVICE_HOST=kubernetes.default.svc KUBERNETES_SERVICE_PORT=443
+
 # Cloudflare 経由の idle 切断対策
 ClientAliveInterval 30
 ClientAliveCountMax 6

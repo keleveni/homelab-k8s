@@ -61,8 +61,8 @@ RUN curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
 RUN userdel -r ubuntu 2>/dev/null || true \
  && useradd -m -u 1000 -U -s /bin/bash dev \
  && usermod -p '*' dev \
- && printf '%s\n' 'export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"' 'eval "$(mise activate bash)"' >> /etc/skel/.bashrc \
- && printf '%s\n' 'export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH"' 'eval "$(mise activate zsh)"' > /etc/skel/.zshrc \
+ && echo 'eval "$(mise activate bash)"' >> /etc/skel/.bashrc \
+ && echo 'eval "$(mise activate zsh)"' > /etc/skel/.zshrc \
  && rm -f /etc/ssh/ssh_host_*
 
 COPY sshd_config /etc/ssh/sshd_config_devenv
