@@ -6,4 +6,4 @@ metadata:
   namespace: devenv
 data:
   dev: |
-    # TODO: Antigravity を動かす端末の公開鍵 (~/.ssh/id_ed25519.pub) を貼る
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBw8x6pWVpKaV+ww+GQbCKlOD+v8n1GoHRZge48fkodP devenv
