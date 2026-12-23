@@ -21,7 +21,7 @@ spec:
       containers:
         - name: postgres
           # pgvector 同梱 (arm64 multi-arch)。pg18 = NAS の 18.3 と同 major。
-          image: pgvector/pgvector:0.8.5-pg18-trixie
+          image: pgvector/pgvector:1.0.0-pg18-trixie
           # 先頭が '-' の場合 docker-entrypoint が postgres を prepend する。
           args:
             - -c
