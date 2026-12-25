@@ -60,6 +60,15 @@
       groupName: "monitoring",
     },
     {
+      // GitHub Actions (action / runner image) は 1 PR にまとめる。
+      // actions.lock (gh actions-lock) の再生成が PR ごとに 1 回で済む。
+      // separateMajorMinor:false で major も同じ PR に入れる。
+      description: "GitHub Actions をグループ化",
+      matchManagers: ["github-actions"],
+      groupName: "github-actions",
+      separateMajorMinor: false,
+    },
+    {
       // 基盤層: Talos machine config 内の K8s コンポーネント image (kubelet/apiserver 等) は
       // 「気づき」だけにする。自動 PR は作らず Dependency Dashboard に載せるのみ。
       // 理由: これらは Flux 管理外で、PR で tag を書き換えても apply されず drift るため。
