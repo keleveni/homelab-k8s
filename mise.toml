@@ -1,0 +1,9 @@
+# クラスタ操作用 CLI。Renovate (config:recommended) が mise.toml の更新 PR を作る。
+# talosctl はクラスタの Talos (talos/version) と同じか 1 つ新しいマイナーまで。
+[tools]
+kubectl = "1.38.0"
+talosctl = "1.15.0"
+helm = "4.3.3"
+flux2 = "2.10.2"
+sops = "3.13.3"
+age = "1.4.0"
