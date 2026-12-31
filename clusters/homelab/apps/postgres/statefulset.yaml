@@ -22,7 +22,7 @@ spec:
         - name: postgres
           # 公式 image (arm64 multi-arch)。pg18 = NAS の 18.3 と同 major。
           # minor は固定しない (pgvector image からの切替時に minor が下がらないように)。
-          image: postgres:18-trixie
+          image: postgres:19-trixie
           # 先頭が '-' の場合 docker-entrypoint が postgres を prepend する。
           args:
             - -c

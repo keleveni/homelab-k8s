@@ -21,7 +21,7 @@ spec:
           initContainers:
             # pg_dump で論理バックアップを emptyDir に吐く。
             - name: pg-dump
-              image: postgres:18-trixie
+              image: postgres:19-trixie
               command: ["/bin/sh", "-c"]
               args:
                 - |
